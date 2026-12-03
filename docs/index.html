@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lean-unique: uniqueness types for Lean 4, a prototype</title>
+<meta name="description" content="A prototype of uniqueness types for Lean 4: what it does, how it works, what it found, and what is planned.">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1c1a; --muted: #6b6860; --rule: #e2dfd6;
+    --code-bg: #f1eee6; --accent: #1f5fa8; --ok: #2f7a4b; --todo: #9a6a12; --err: #a8322a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16171a; --fg: #e6e3dc; --muted: #9a968c; --rule: #2c2e33;
+      --code-bg: #1f2125; --accent: #7fb2ee; --ok: #6fc18d; --todo: #d9a94e; --err: #ee8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  }
+  main { max-width: 44rem; margin: 0 auto; padding: 4rem 1.25rem 5rem; }
+  h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 .6rem; letter-spacing: -.01em; }
+  h2 { font-size: 1.3rem; margin: 3rem 0 .6rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1.02rem; margin: 1.6rem 0 .3rem; }
+  p { margin: .7rem 0; }
+  .lede { font-size: 1.15rem; color: var(--muted); margin: 0 0 1.6rem; }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  code, pre { font: .86em/1.55 "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: .08em .3em; border-radius: 3px; }
+  pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; margin: 1rem 0; }
+  pre code { background: none; padding: 0; font-size: 1em; }
+  .err { color: var(--err); }
+  .note { color: var(--muted); }
+  ol, ul { padding-left: 1.3rem; }
+  li { margin: .35rem 0; }
+  .steps { list-style: none; padding: 0; counter-reset: s; }
+  .steps li { counter-increment: s; position: relative; padding-left: 2.4rem; margin: 1rem 0; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: .1rem; width: 1.6rem; height: 1.6rem;
+    border: 1px solid var(--rule); border-radius: 50%; text-align: center; line-height: 1.5rem;
+    font: 600 .8rem/1.5rem ui-sans-serif, system-ui, sans-serif; color: var(--muted);
+  }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: .55rem .6rem .55rem 0; border-bottom: 1px solid var(--rule); }
+  th { font: 600 .74rem/1.4 ui-sans-serif, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .tag { font: 600 .72rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
+  .done { color: var(--ok); } .next { color: var(--todo); }
+  .links { font: .92rem/1.6 ui-sans-serif, system-ui, sans-serif; margin: 1.4rem 0 0; }
+  .links a { margin-right: 1.1rem; }
+  footer { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Uniqueness types for Lean 4, as a prototype</h1>
+<p class="lede">Lean already updates an array in place when it holds the only reference to it. That is
+an optimisation you hope for. This prototype turns it into a contract the compiler checks.</p>
+
+<pre><code>def bump (xs : @* Array Nat) (i : Nat) : @* Array Nat := xs.set! i 0
+
+def twice (xs : @* Array Nat) : Array Nat × Array Nat := (bump xs 0, bump xs 1)
+<span class="err">-- error: `bump` needs `xs` to be unique, but `xs` is used again afterwards,
+-- so a second reference to it is kept</span></code></pre>
+
+<p><code>@* T</code> says the value has exactly one reference. On a parameter it is the caller's
+obligation; on a result it is the function's promise. It is metadata on the type, like Lean's own
+<code>@&amp;</code>, so the kernel sees the plain type and every existing theorem still applies.</p>
+
+<p class="links">
+  <a href="https://github.com/posix4e/lean-unique">Code</a>
+  <a href="https://github.com/posix4e/lean-unique/blob/main/NOTES.md">Findings</a>
+  <a href="https://github.com/posix4e/lean-unique/tree/main/UniqueTest">Examples</a>
+</p>
+
+<h2>Why build it</h2>
+<p>The Lean FRO lists "uniqueness annotations" on its
+<a href="https://lean-lang.org/fro/roadmap/y4-1/">roadmap for September 2026 to February 2027</a>:
+design in this period, implementation from early 2027. The closest prior work, Marc Huisinga's
+<a href="https://github.com/mhuisi/Uniq">2023 thesis</a>, designed a uniqueness type theory and
+checked it against a model of the compiler. It was never connected to the real one, and the
+compiler has changed a good deal since.</p>
+<p>So the aim here is narrow: find out, on the real compiler and without forking it, what such a
+design runs into. The deliverable is the list of findings, with a working checker and a test suite
+as the evidence. It is not meant to become the feature.</p>
+
+<h2>How it works</h2>
+<ol class="steps">
+  <li><strong>Contracts become markers.</strong> The compiler inlines small functions and rewrites
+    loops into helper functions, so "check the contract at the call" has no stable place to happen.
+    Before any optimisation, each <code>@*</code> binder gets a call to Lean's
+    <code>dbgTraceIfShared</code> probe, which travels with the code wherever it ends up.</li>
+  <li><strong>The checker proves no marker can fire.</strong> It runs after the compiler has
+    inserted reference counting and follows every reference: which variables hold one, and what
+    each <code>inc</code>, <code>dec</code>, call and constructor does to that. A marker passes when
+    its argument holds the only reference.</li>
+  <li><strong>Every function gets a summary.</strong> Which parameters must arrive unique, whether
+    the result is unique, which borrowed parameters may come back out. Functions with no annotation
+    are inferred, which is how <code>for</code> loops get checked: they compile to helpers that have
+    no signature to annotate.</li>
+  <li><strong>The markers also run.</strong> If the checker accepts a program and a marker prints
+    <code>shared RC</code> at run time, the checker is wrong. The test suite holds it to that, in
+    the interpreter and as native code, and a mutation check removes checker rules one at a time to
+    confirm the suite notices.</li>
+</ol>
+
+<h3>Fields and elements</h3>
+<p>A field marked <code>@*</code> is held by its structure alone, when the structure is itself
+unique. The same goes for the elements of an array.</p>
+<pre><code>structure Counter where
+  buf : @* Array Nat
+  n : Nat
+
+def Counter.push (c : @* Counter) (v : Nat) : @* Counter :=
+  { c with buf := c.buf.push v, n := c.n + 1 }
+
+def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
+  xss.map (bump · 0)</code></pre>
+
+<h2>What it has found</h2>
+<ul>
+  <li><strong>Using everything once is not enough.</strong> A function that only returns its
+    argument keeps it borrowed and hands back a second reference. A caller that uses each value
+    exactly once can still pass a shared array to an in-place update. Counting uses in the source
+    is unsound; the check has to read the reference counting the compiler emitted.</li>
+  <li><strong>Fresh is not always fresh.</strong> The compiler merges textually identical
+    expressions, so two separately written allocations can be one array. Literals become constants
+    shared by every call.</li>
+  <li><strong>Annotations do not reach the compiler.</strong> Lowering strips all type metadata
+    except <code>@&amp;</code>, and nothing after it has source positions.</li>
+  <li><strong>The library is opaque from outside.</strong> Summaries cannot be computed after the
+    fact for Lean's own library, so most library calls lose the promise. They have to be produced
+    when the library itself is compiled.</li>
+  <li><strong>One pattern covers <code>map</code>, <code>modify</code> and <code>swapAt</code>.</strong>
+    Read the slot, overwrite it with a placeholder, update, store back. Following array slots
+    literally was enough; no special knowledge of <code>map</code> was needed.</li>
+  <li><strong>A real catch.</strong> <code>swapAt!</code> returns its placeholder as if it were the
+    element when the index is out of bounds, and the placeholder is a shared constant. The checker
+    rejects code that relies on it.</li>
+</ul>
+<p class="note">Each of these has a reproduction in the test suite. The full log is in
+<a href="https://github.com/posix4e/lean-unique/blob/main/NOTES.md">NOTES.md</a>.</p>
+
+<h2>The plan</h2>
+<table>
+  <thead><tr><th></th><th>Step</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Annotation, markers, and the checker for arrays in first-order code: branches, recursion, <code>for</code> loops, <code>@&amp;</code></td><td><span class="tag done">DONE</span></td></tr>
+    <tr><td>2</td><td>Structures with <code>@*</code> fields; arrays with <code>@*</code> elements</td><td><span class="tag done">DONE</span></td></tr>
+    <tr><td>3</td><td>One function serving both shared and unique elements, by inferring what each summary depends on</td><td><span class="tag done">DONE</span></td></tr>
+    <tr><td>4</td><td>Closures that capture a unique value: accepted when called once, rejected when called twice</td><td><span class="tag next">NEXT</span></td></tr>
+    <tr><td>5</td><td>A second, source-level pass so errors name the user's variables and point at expressions; remove markers once proved</td><td><span class="tag next">PLANNED</span></td></tr>
+    <tr><td>6</td><td>A borrow layer on <code>@&amp;</code>: lend a unique value and get it back</td><td><span class="tag next">PLANNED</span></td></tr>
+    <tr><td>7</td><td>Write-up for the Lean FRO, aimed at mid-January 2027, while their design window is open</td><td><span class="tag next">PLANNED</span></td></tr>
+  </tbody>
+</table>
+
+<h2>What it does not do</h2>
+<ul>
+  <li>Element contracts go one level deep and only for <code>Array</code>.</li>
+  <li>Most of Lean's library has no summary, so passing a unique value through it is rejected even
+    where it would update in place.</li>
+  <li>A function with a <code>@*</code> parameter cannot yet be used as a function value.</li>
+  <li>Markers stay in the compiled code: one runtime call per <code>@*</code> binder.</li>
+  <li>Errors point at the declaration, not the expression.</li>
+  <li>It is pinned to Lean 4.36.0 and built on compiler internals that change between releases.</li>
+  <li>Nothing here is proved sound. The evidence is that static verdicts and run-time behaviour
+    agree on every example in the suite.</li>
+</ul>
+
+<h2>Try it</h2>
+<pre><code>git clone https://github.com/posix4e/lean-unique
+cd lean-unique
+scripts/test      # static verdicts, interpreted run, native run
+scripts/mutate    # break one checker rule at a time; the suite must fail</code></pre>
+
+<footer>
+  Prior art: Marc Huisinga, <em>Static Uniqueness Analysis for the Lean 4 Theorem Prover</em> (KIT, 2023);
+  Clean's uniqueness types.
+</footer>
+
+</main>
+</body>
+</html>

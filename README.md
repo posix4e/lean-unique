@@ -21,7 +21,8 @@ is the caller's obligation; on a result it is the function's promise.
 This is a prototype, written to learn what the design costs before the Lean FRO builds the real
 thing ("uniqueness annotations" are on its
 [Sep 2026 – Feb 2027 roadmap](https://lean-lang.org/fro/roadmap/y4-1/)). It handles arrays,
-arrays of arrays and structures, in first-order code. What it found along the way is in [NOTES.md](NOTES.md).
+arrays of arrays and structures, in first-order code. What it found along the way is in [NOTES.md](NOTES.md). The plan and its status are at
+<https://posix4e.github.io/lean-unique/>.
 
 Fields can carry the contract too. A `@*` field is held by its structure alone, when the structure
 is itself unique, so this update happens in place and the checker can say so:
