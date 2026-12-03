@@ -6,6 +6,10 @@
 #                   it should accept (Accept.lean fails to build)
 #   inc ignored  -> the checker stops seeing second references, so it accepts a program whose
 #                   marker fires (the expected errors in Reject.lean go missing)
+#   fields ignored -> a structure counts as unique even while one of its `@*` fields is held on
+#                   the side (an expected error in Structures.lean goes missing)
+#   never freed  -> releasing a structure no longer releases its fields, so taking a field out
+#                   of a unique structure is rejected (Structures.lean fails to build)
 set -e
 cd "$(dirname "$0")/.."
 file=Unique/Check.lean
@@ -30,8 +34,10 @@ PY
   echo "ok: $name is caught"
 }
 
-mutate "dec ignored" "go (st.dropRef x n) k" "go st k"
+mutate "dec ignored" "go (st.release x n) k" "go st k"
 mutate "inc ignored" "go (st.addRef x n) k" "go st k"
+mutate "fields ignored" "o.soleHolder x && o.parent.isNone && (st.heldField? o).isNone" "o.soleHolder x && o.parent.isNone"
+mutate "never freed" "if o.total == 0 && o.ext == .none && o.parent.isNone then st.free id else st" "st"
 
 cp "$backup" "$file"
 lake build >/dev/null 2>&1

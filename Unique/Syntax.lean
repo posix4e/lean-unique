@@ -45,6 +45,23 @@ def Contract.ofType (type : Expr) : Contract := Id.run do
     | _ => break
   return { params, result := isMarkedUnique e }
 
+/-- The types of a declaration's binders, in order. -/
+def binderTypes (type : Expr) : Array Expr := Id.run do
+  let mut types := #[]
+  let mut e := type
+  repeat
+    match e with
+    | .forallE _ d b _ =>
+      types := types.push d
+      e := b
+    | _ => break
+  return types
+
+/-- What is left of a declaration's type after its binders. -/
+def resultType : Expr → Expr
+  | .forallE _ _ b _ => resultType b
+  | e => e
+
 def Contract.isTrivial (c : Contract) : Bool :=
   !c.result && c.params.all (!·.2)
 

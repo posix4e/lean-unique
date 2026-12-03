@@ -22,3 +22,16 @@ mapBump 2
 shared RC uniq:bump/xs
 shared RC uniq:bump/xs
 mapBumpShared 4
+counters 10
+shared RC uniq:Counter.peekSteal/result
+peekSteal 0
+shared RC uniq:Counter.stealShared/result
+stealShared 0
+shared RC uniq:Tagged.steal/result
+taggedSteal 6
+shared RC uniq:Counter.steal/result
+fromShared 6
+shared RC uniq:bump/xs
+keepBuf 1
+shared RC uniq:bump/xs
+dupBuf 1

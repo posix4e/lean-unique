@@ -20,8 +20,23 @@ is the caller's obligation; on a result it is the function's promise.
 
 This is a prototype, written to learn what the design costs before the Lean FRO builds the real
 thing ("uniqueness annotations" are on its
-[Sep 2026 – Feb 2027 roadmap](https://lean-lang.org/fro/roadmap/y4-1/)). It handles arrays in
-first-order code. What it found along the way is in [NOTES.md](NOTES.md).
+[Sep 2026 – Feb 2027 roadmap](https://lean-lang.org/fro/roadmap/y4-1/)). It handles arrays and
+structures in first-order code. What it found along the way is in [NOTES.md](NOTES.md).
+
+Fields can carry the contract too. A `@*` field is held by its structure alone, when the structure
+is itself unique, so this update happens in place and the checker can say so:
+
+```lean
+structure Counter where
+  buf : @* Array Nat
+  n : Nat
+
+def Counter.push (c : @* Counter) (v : Nat) : @* Counter :=
+  { c with buf := c.buf.push v, n := c.n + 1 }
+
+def Counter.keepBuf (c : @* Counter) : Counter × Array Nat := let b := c.buf; (c.push 1, b)
+-- error: `Counter.push` needs `c` to be unique, but `buf` still refers to field `buf` of `c`
+```
 
 ## How it works
 
@@ -41,6 +56,9 @@ first-order code. What it found along the way is in [NOTES.md](NOTES.md).
    loops are checked: they compile to helper functions that have no signature to annotate.
 5. **A trusted table** ([Unique/Prims.lean](Unique/Prims.lean)) for operations implemented in C, such as
    `Array.push`.
+6. **Fields** ([Unique/Fields.lean](Unique/Fields.lean)). The checker records which object each field
+   holds. Releasing a unique structure releases its fields; a structure with one of its `@*` fields
+   held on the side is not unique.
 
 The markers also run. If the checker accepts a program and a marker prints `shared RC` at run time,
 the checker is wrong. The test suite holds it to that.
@@ -73,6 +91,7 @@ $ scripts/mutate
 - [UniqueTest/Reject.lean](UniqueTest/Reject.lean): programs that must be rejected, each with its exact
   error. Then each runs and its marker must print, or the comment says why the rejection is
   conservative.
+- [UniqueTest/Structures.lean](UniqueTest/Structures.lean): both kinds, for structures with `@*` fields.
 - The same drivers again as native code, compared with
   [UniqueTest/native.expected](UniqueTest/native.expected).
 
@@ -80,8 +99,10 @@ $ scripts/mutate
 
 ## Limits
 
-- Only the outermost position counts. `Array (@* ByteArray)` parses, but values read out of a
-  container or a structure are treated as shared.
+- Structure fields can be `@*`; container elements cannot yet. `Array (@* ByteArray)` parses, but
+  values read out of an array are treated as shared.
+- A run-time marker looks only at the outermost reference. Violations inside a structure show up
+  at run time where the field is next used under a contract, not at the structure's own marker.
 - Lean's own library was not compiled with the checker, so its functions have no summaries apart
   from the few in the trusted table. Passing a unique value through, say, `Array.reverse` is
   rejected even though it would update in place.

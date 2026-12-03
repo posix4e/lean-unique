@@ -55,6 +55,29 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 7. **The useful internals are private.** `InferBorrow`'s ownership reasoning cannot be called from
    outside; the checker reads its results (the final borrow flags) instead.
 
+## Structures (2026-12-02)
+
+- **Field annotations survive** in the constructor's type, so `buf : @* Array Nat` needs no new
+  syntax or storage.
+- **The rule that worked:** a `@*` field is held by its structure alone *when the structure is
+  unique*. Building a structure from a non-unique value for a `@*` field is allowed; the result
+  just cannot count as unique (as in Huisinga's thesis). This keeps existing code compiling.
+- **`{ c with buf := c.buf.push v }` compiles to:** read the field, `inc` it, `reset` the
+  structure, update, `reuse`. The checker follows that literally: releasing the last reference to
+  a structure nobody else holds releases its fields.
+- **Uniqueness has to be deep in one direction.** A structure whose `@*` field is also held by a
+  local variable has exactly one reference to itself, and the run-time marker passes, but handing
+  it to a function that updates the field copies silently (`Counter.keepBuf`). The checker rejects
+  it; the marker cannot see it. Deep run-time probes would need a probe that borrows its argument.
+- **A one-field structure is its field at run time.** The compiler removes the wrapper, so
+  `structure Plain where buf : Array Nat` with `p : @* Plain` makes `p.buf` unique whether or not
+  the field is marked. A type-level rule and the run-time truth differ here; the checker follows
+  the run time.
+- **Types are gone by the time the checker runs** (`obj` everywhere). Field contracts are found
+  from constructor names in the code, from `cases`, and from the kernel types of parameters and
+  callees. Compiler-made helpers have no kernel type, so structures passing through them lose
+  their field contracts.
+
 ## Design choices made here, and what they cost
 
 - **Markers are real calls** to `dbgTraceIfShared`. Benefit: the contract has a run-time reading, so
@@ -84,5 +107,5 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 
 ## Not done yet
 
-Structures and fields; contracts on container elements; attribute polymorphism; closures; an
+Contracts on container elements; attribute polymorphism; closures; an
 early, source-level pass for better messages; a borrow layer on `@&`; stripping proved markers.
