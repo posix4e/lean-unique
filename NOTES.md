@@ -78,6 +78,36 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   callees. Compiler-made helpers have no kernel type, so structures passing through them lose
   their field contracts.
 
+## Array elements (2026-12-02)
+
+- **One pattern does the work.** `Array.map`, `Array.modify` and `swapAt` all compile to: read the
+  slot, overwrite it with a placeholder, update the value, store it back. On a unique array the
+  overwrite is in place and drops the array's reference, so the value read out is the caller's
+  alone. The checker follows slots literally and needs no special knowledge of `map`.
+- **Slots are identified by the index variable.** That is enough for the pattern above, where the
+  same variable is used for the read and both writes. Two reads under different variables might be
+  the same slot, so both become shared (`twoSlots`).
+- **This is where attribute polymorphism came from.** The specialised `map` helper has no
+  signature, so the checker assumes its array parameter has unique elements and records that as a
+  dependency; whoever relies on it turns the dependency into a requirement on callers. Summaries
+  therefore read "result's elements are unique if the argument's were", and one function serves
+  both kinds of array (`put`). The thesis needed two copies of `Array.set!`; here the trusted
+  operations are written once.
+- **An in-place update's result is unique either way** (updated in place, or a fresh copy). What
+  depends on the array having been unique is only what is known about its elements: a copy shares
+  them with the original.
+- **A real catch on a panic path.** `xss.swapAt! i #[]` returns the placeholder as if it were the
+  row when `i` is out of bounds, and the placeholder is a shared constant. The checker rejects
+  `bumpAtBang` for that; the bounds-checked `bumpAt` is accepted.
+- **The compiler reuses specialisations across modules.** A fold in the test suite was compiled
+  to a call to `Array.foldlMUnsafe.fold._at_.Lean.Elab.Structural.Positions.numIndices.spec_0`, a
+  helper that already existed in Lean's own code. It has no summary. What saved it: a pure function
+  can keep a borrowed argument only inside its result, so one returning plain data keeps nothing.
+- **Contracts bind as far as the body relies on them.** Markers check only the outermost
+  reference, so a declared `Array (@* T)` parameter that the body never relies on is not enforced
+  on callers. Nothing unsound follows, because summaries carry what is actually true, but it is
+  not what a type system would do.
+
 ## Design choices made here, and what they cost
 
 - **Markers are real calls** to `dbgTraceIfShared`. Benefit: the contract has a run-time reading, so
@@ -95,8 +125,6 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 ## Conservative rejections (the checker says no, nothing fires)
 
 - `viaUnknown`: library function with no summary.
-- `mapBump` on a unique outer array: `Array.map` takes each element out before calling the
-  function, so elements are unique at run time. Expressing that needs contracts on elements.
 - After a value is passed to a function while another reference is kept, the checker assumes the
   callee may have kept its reference. For `Array.set!` it did not. Only one error per variable is
   reported, so this shows up as no extra noise, but it is imprecise.
@@ -107,5 +135,5 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 
 ## Not done yet
 
-Contracts on container elements; attribute polymorphism; closures; an
+Element contracts deeper than one level or on other containers; closures; an
 early, source-level pass for better messages; a borrow layer on `@&`; stripping proved markers.

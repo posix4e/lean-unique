@@ -18,21 +18,43 @@ register_option unique.check : Bool := {
   descr := "statically check `@*` uniqueness contracts"
 }
 
-/-- Parameter `param` must be unique on entry, because marker `tag` is reached with it. -/
+/--
+Something about a parameter that a conclusion rests on: that it was unique on entry, or (`elems`)
+that it was an array whose elements were each held by it alone.
+-/
+structure Dep where
+  param : Nat
+  elems : Bool := false
+  deriving Inhabited, BEq, Repr
+
+def Dep.lt (a b : Dep) : Bool := a.param < b.param || (a.param == b.param && !a.elems && b.elems)
+
+def insertDep (xs : Array Dep) (x : Dep) : Array Dep :=
+  if xs.contains x then xs else (xs.push x).qsort Dep.lt
+
+def unionDep (xs ys : Array Dep) : Array Dep := ys.foldl insertDep xs
+
+/-- A parameter (or its elements) must be unique on entry, because marker `tag` is reached with it. -/
 structure Requirement where
   param : Nat
+  elems : Bool := false
   tag : String
+  /-- The value under the contract is not the parameter itself but something taken out of it. -/
+  via : Bool := false
   deriving Inhabited, BEq, Repr
+
+def Requirement.dep (r : Requirement) : Dep := { param := r.param, elems := r.elems }
 
 /-- The result of a call, relative to the call's arguments. -/
 inductive Result where
   /-- No promise. -/
   | shared
   /--
-  The caller holds the only reference, provided the arguments at `deps` were unique when passed,
-  and once the (borrowed) arguments at `aliases` are released: the result may be one of them.
+  The caller holds the only reference, provided `deps` held of the arguments, and once the
+  (borrowed) arguments at `aliases` are released: the result may be one of them. With
+  `elems := some deps'`, the result's elements are each held by it alone, provided `deps'`.
   -/
-  | tracked (deps aliases : Array Nat)
+  | tracked (deps : Array Dep) (aliases : Array Nat) (elems : Option (Array Dep))
   deriving Inhabited, BEq, Repr
 
 def insertNat (xs : Array Nat) (x : Nat) : Array Nat :=
@@ -41,19 +63,20 @@ def insertNat (xs : Array Nat) (x : Nat) : Array Nat :=
 def unionNat (xs ys : Array Nat) : Array Nat := ys.foldl insertNat xs
 
 def Result.join : Result → Result → Result
-  | .tracked d a, .tracked d' a' => .tracked (unionNat d d') (unionNat a a')
+  | .tracked d a e, .tracked d' a' e' =>
+    let elems := match e, e' with
+      | some x, some y => some (unionDep x y)
+      | _, _ => none
+    .tracked (unionDep d d') (unionNat a a') elems
   | _, _ => .shared
 
 structure Summary where
   requires : Array Requirement := #[]
   /-- Starts at the most optimistic value; the fixed point only moves it towards `shared`. -/
-  result : Result := .tracked #[] #[]
+  result : Result := .tracked #[] #[] (some #[])
   /-- Borrowed parameters that may end up held somewhere the caller cannot see. -/
   escapes : Array Nat := #[]
   deriving Inhabited, BEq, Repr
-
-def Summary.requiresParam (s : Summary) (i : Nat) : Option Requirement :=
-  s.requires.find? (·.param == i)
 
 abbrev SummaryMap := PHashMap Name Summary
 

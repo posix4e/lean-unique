@@ -20,8 +20,8 @@ is the caller's obligation; on a result it is the function's promise.
 
 This is a prototype, written to learn what the design costs before the Lean FRO builds the real
 thing ("uniqueness annotations" are on its
-[Sep 2026 – Feb 2027 roadmap](https://lean-lang.org/fro/roadmap/y4-1/)). It handles arrays and
-structures in first-order code. What it found along the way is in [NOTES.md](NOTES.md).
+[Sep 2026 – Feb 2027 roadmap](https://lean-lang.org/fro/roadmap/y4-1/)). It handles arrays,
+arrays of arrays and structures, in first-order code. What it found along the way is in [NOTES.md](NOTES.md).
 
 Fields can carry the contract too. A `@*` field is held by its structure alone, when the structure
 is itself unique, so this update happens in place and the checker can say so:
@@ -36,6 +36,16 @@ def Counter.push (c : @* Counter) (v : Nat) : @* Counter :=
 
 def Counter.keepBuf (c : @* Counter) : Counter × Array Nat := let b := c.buf; (c.push 1, b)
 -- error: `Counter.push` needs `c` to be unique, but `buf` still refers to field `buf` of `c`
+```
+
+Elements can carry it as well. Each row below is held by the array alone, so `map` takes a row
+out, updates it in place and puts it back:
+
+```lean
+def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) := xss.map (bump · 0)
+
+def sameRows (n : Nat) : @* Array (@* Array Nat) := Array.replicate n (mk n)
+-- error: `sameRows` promises a result whose elements are unique, but every slot holds the same value
 ```
 
 ## How it works
@@ -56,9 +66,14 @@ def Counter.keepBuf (c : @* Counter) : Counter × Array Nat := let b := c.buf; (
    loops are checked: they compile to helper functions that have no signature to annotate.
 5. **A trusted table** ([Unique/Prims.lean](Unique/Prims.lean)) for operations implemented in C, such as
    `Array.push`.
-6. **Fields** ([Unique/Fields.lean](Unique/Fields.lean)). The checker records which object each field
-   holds. Releasing a unique structure releases its fields; a structure with one of its `@*` fields
+6. **Fields and elements** ([Unique/Fields.lean](Unique/Fields.lean)). The checker records which
+   object each field or array slot holds. Releasing a unique structure releases its fields, and
+   overwriting a slot of a unique array releases what it held; a value with one of its `@*` parts
    held on the side is not unique.
+
+Functions with no annotation are not exempt and not rejected: the checker infers what they need.
+A helper that pushes its argument through `bump` needs that argument unique, and its callers are
+held to that.
 
 The markers also run. If the checker accepts a program and a marker prints `shared RC` at run time,
 the checker is wrong. The test suite holds it to that.
@@ -92,6 +107,7 @@ $ scripts/mutate
   error. Then each runs and its marker must print, or the comment says why the rejection is
   conservative.
 - [UniqueTest/Structures.lean](UniqueTest/Structures.lean): both kinds, for structures with `@*` fields.
+- [UniqueTest/Elements.lean](UniqueTest/Elements.lean): both kinds, for arrays with `@*` elements.
 - The same drivers again as native code, compared with
   [UniqueTest/native.expected](UniqueTest/native.expected).
 
@@ -99,13 +115,16 @@ $ scripts/mutate
 
 ## Limits
 
-- Structure fields can be `@*`; container elements cannot yet. `Array (@* ByteArray)` parses, but
-  values read out of an array are treated as shared.
-- A run-time marker looks only at the outermost reference. Violations inside a structure show up
-  at run time where the field is next used under a contract, not at the structure's own marker.
+- Element contracts go one level deep and only for `Array`: rows of rows are not followed, nor
+  are the elements of an array that sits in a structure field.
+- Array slots are told apart by the index variable. Two reads under different variables are
+  assumed to be possibly the same slot.
+- A run-time marker looks only at the outermost reference. Violations inside a structure or an
+  array show up at run time where the part is next used under a contract.
 - Lean's own library was not compiled with the checker, so its functions have no summaries apart
   from the few in the trusted table. Passing a unique value through, say, `Array.reverse` is
-  rejected even though it would update in place.
+  rejected even though it would update in place. (Library functions that return plain data, such
+  as a `Nat`, are known not to keep what they are lent.)
 - A function with a `@*` parameter cannot be used as a function value.
 - Markers stay in the compiled code: one runtime call per `@*` binder.
 - Errors point at the declaration, not the expression, and can name a compiler temporary.

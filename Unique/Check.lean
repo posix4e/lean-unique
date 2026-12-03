@@ -23,6 +23,12 @@ that nobody else holds releases its fields, and a field marked `@*` then belongs
 out. In the other direction, a structure counts as unique only while nobody holds one of its `@*`
 fields on the side.
 
+Arrays work the same way, slot by slot. Reading an element names the object in that slot, which
+the array still holds. Overwriting the slot of a unique array happens in place and releases it.
+That is the pattern behind `Array.modify`, `Array.map` and `swapAt`: read, overwrite with a
+placeholder, update, store back. Slots are told apart by the index *variable*; two reads under
+different variables might be the same slot, so both are then treated as shared.
+
 Branches are followed one path at a time, including through join points (which are not recursive),
 so no merging of states is needed.
 -/
@@ -44,9 +50,9 @@ structure Obj where
   /-- Variables holding references, with how many each holds. No zero entries. -/
   holders : List (FVarId × Nat) := []
   ext : Ext := .none
-  /-- Our own parameters whose uniqueness on entry this object's uniqueness rests on. -/
-  deps : Array Nat := #[]
-  /-- The object whose field holds one reference to this one, if any. -/
+  /-- What about our own parameters this object's uniqueness rests on. -/
+  deps : Array Dep := #[]
+  /-- The object whose field or slot holds one reference to this one, if any. -/
   parent : Option Nat := none
   /-- What that field is, for messages: "field `buf` of `c`". -/
   origin : String := ""
@@ -54,6 +60,14 @@ structure Obj where
   fields : List (Nat × Nat) := []
   /-- Our constructor, when known, for reading field contracts. -/
   ctor? : Option Name := none
+  /-- Array elements read or stored in this function, by the variable used as index. -/
+  slots : List (FVarId × Nat) := []
+  /-- Array slots currently holding a value that is not unique, by index variable. -/
+  flawed : List FVarId := []
+  /-- `some deps`: every element is held by this array alone, provided `deps`. -/
+  elems : Option (Array Dep) := none
+  /-- When `elems` is `none`, why, as a clause: "its elements are …". -/
+  elemsWhy : String := ""
   deriving Inhabited
 
 def Obj.held (o : Obj) (x : FVarId) : Nat := (o.holders.lookup x).getD 0
@@ -66,6 +80,9 @@ def Obj.total (o : Obj) : Nat := o.holders.foldl (· + ·.2) 0
 
 /-- `x` holds the only reference among tracked variables. -/
 def Obj.soleHolder (o : Obj) (x : FVarId) : Bool := o.holders.length == 1 && o.held x == 1
+
+/-- Everything this object holds in a field or a slot. -/
+def Obj.children (o : Obj) : List Nat := o.fields.map (·.2) ++ o.slots.map (·.2)
 
 structure St where
   objOf : Std.HashMap FVarId Nat := {}
@@ -80,12 +97,16 @@ namespace St
 
 def obj? (st : St) (x : FVarId) : Option Obj := do st.objs[← st.objOf[x]?]?
 
+def getObj (st : St) (id : Nat) : Obj := st.objs[id]?.getD {}
+
 def newObj (st : St) (x : FVarId) (o : Obj) : St :=
   { st with objOf := st.objOf.insert x st.next, objs := st.objs.insert st.next o, next := st.next + 1 }
 
+def modifyId (st : St) (id : Nat) (f : Obj → Obj) : St := { st with objs := st.objs.modify id f }
+
 def modifyObj (st : St) (x : FVarId) (f : Obj → Obj) : St :=
   match st.objOf[x]? with
-  | some id => { st with objs := st.objs.modify id f }
+  | some id => st.modifyId id f
   | none => st
 
 /-- `x` becomes another name for `y`'s object, holding nothing yet. -/
@@ -104,34 +125,51 @@ def dropRef (st : St) (x : FVarId) (n : Nat := 1) : St :=
 def moveRef (st : St) (x y : FVarId) : St :=
   (st.alias y x).modifyObj x fun o => (o.setHeld x (o.held x - 1)).setHeld y (o.held y + 1)
 
-def getObj (st : St) (id : Nat) : Obj := st.objs[id]?.getD {}
-
-def modifyId (st : St) (id : Nat) (f : Obj → Obj) : St := { st with objs := st.objs.modify id f }
-
-/-- A field object that some variable holds on the side, if there is one (searching inwards). -/
-partial def heldField? (st : St) (o : Obj) : Option Obj :=
-  o.fields.findSome? fun (_, cid) =>
+/-- A field or element that some variable holds on the side, if there is one (searching inwards). -/
+partial def heldChild? (st : St) (o : Obj) : Option Obj :=
+  o.children.findSome? fun cid =>
     let c := st.getObj cid
     match c.ext with
-    | .shared _ => none          -- not a `@*` field: holding it changes nothing
-    | _ => if c.holders.isEmpty then st.heldField? c else some c
+    | .shared _ => none          -- not under a contract: holding it changes nothing
+    | _ => if c.holders.isEmpty then st.heldChild? c else some c
 
-/-- `x` holds the only reference, nothing holds the object in a field, and its `@*` fields are untouched. -/
-def intact (st : St) (o : Obj) (x : FVarId) : Bool :=
-  o.soleHolder x && o.parent.isNone && (st.heldField? o).isNone
+/-- `x` holds the only reference and nothing holds the object in a field or slot. -/
+def soleRef (o : Obj) (x : FVarId) : Bool := o.soleHolder x && o.parent.isNone
 
+/-- As `soleRef`, and none of its fields or elements under a contract is held on the side. -/
+def intact (st : St) (o : Obj) (x : FVarId) : Bool := soleRef o x && (st.heldChild? o).isNone
+
+/-- The runtime's own test: exactly one reference. An in-place update needs no more than this. -/
+def sole (st : St) (x : FVarId) : Bool :=
+  match st.obj? x with
+  | some o => o.ext == .none && soleRef o x
+  | none => false
+
+/-- What a `@*` contract asks for: one reference, and its `@*` parts untouched. -/
 def exclusive (st : St) (x : FVarId) : Bool :=
   match st.obj? x with
   | some o => o.ext == .none && st.intact o x
   | none => false
 
-/-- The object is gone: its fields no longer hold what they held. -/
+/-- The conditions under which every element of `x` is held by it alone, if that is known. -/
+def elemsOk (st : St) (x : FVarId) : Option (Array Dep) := do
+  let o ← st.obj? x
+  if o.flawed.isEmpty && (st.heldChild? o).isNone then o.elems else none
+
+/-- The object is gone: its fields and slots no longer hold what they held. -/
 partial def free (st : St) (id : Nat) : St :=
   let o := st.getObj id
-  o.fields.foldl (init := st.modifyId id fun o => { o with fields := [] }) fun st (_, cid) =>
-    let st := st.modifyId cid fun c => { c with parent := none }
-    let c := st.getObj cid
-    if c.total == 0 && c.ext == .none then st.free cid else st
+  o.children.foldl (init := st.modifyId id fun o => { o with fields := [], slots := [] })
+    fun st cid =>
+      let st := st.modifyId cid fun c => { c with parent := none }
+      let c := st.getObj cid
+      if c.total == 0 && c.ext == .none then st.free cid else st
+
+/-- `cid` is no longer held by its parent; if nothing else held it, it is gone too. -/
+def orphan (st : St) (cid : Nat) : St :=
+  let st := st.modifyId cid fun c => { c with parent := none }
+  let c := st.getObj cid
+  if c.total == 0 && c.ext == .none then st.free cid else st
 
 /-- Drop `n` of `x`'s references, as `dec` does; if that was the last one anywhere, the object dies. -/
 def release (st : St) (x : FVarId) (n : Nat := 1) : St :=
@@ -147,7 +185,7 @@ def share (st : St) (x : FVarId) (why : String) : St :=
     | .shared _ => o
     | _ => { o with ext := .shared why }
 
-def depsOf (st : St) (x : FVarId) : Array Nat := (st.obj? x).map (·.deps) |>.getD #[]
+def depsOf (st : St) (x : FVarId) : Array Dep := (st.obj? x).map (·.deps) |>.getD #[]
 
 end St
 
@@ -164,13 +202,19 @@ structure Acc where
   escapes : Array Nat := #[]
   /-- Keyed by marker and variable, so one mistake is reported once. -/
   errors : Array (String × String) := #[]
+  /-- Why some returned value's elements are not known to be unique, if that happened. -/
+  elemsWhy : Option String := none
 
 abbrev M := ReaderT Ctx <| StateRefT Acc CompilerM
 
 private def addRequire (r : Requirement) : M Unit :=
   modify fun acc =>
-    if acc.requires.any (·.param == r.param) then acc
-    else { acc with requires := (acc.requires.push r).qsort (·.param < ·.param) }
+    if acc.requires.any (·.dep == r.dep) then acc
+    else { acc with requires := (acc.requires.push r).qsort (·.dep.lt ·.dep) }
+
+/-- A marker passed on the strength of `deps`: our callers must make those hold. -/
+private def requireDeps (deps : Array Dep) (tag : String) (via : Bool) : M Unit :=
+  for d in deps do addRequire { param := d.param, elems := d.elems, tag, via }
 
 private def addEscape (i : Nat) : M Unit :=
   modify fun acc => { acc with escapes := insertNat acc.escapes i }
@@ -179,7 +223,10 @@ private def addError (key msg : String) : M Unit :=
   modify fun acc =>
     if acc.errors.any (·.1 == key) then acc else { acc with errors := acc.errors.push (key, msg) }
 
-private def nameOf (x : FVarId) : M String := return toString (← getBinderName x)
+/-- How a variable is named in a message. Compiler temporaries are not the user's words. -/
+private def nameOf (x : FVarId) : M String := do
+  let name := toString (← getBinderName x)
+  return if name.startsWith "_" then "an intermediate value" else s!"`{name}`"
 
 /-- `f/xs` reads "`f` needs `xs` to be unique"; `f/result` reads "`f` promises a unique result". -/
 def describeTag (tag : String) : String :=
@@ -192,21 +239,32 @@ def describeTag (tag : String) : String :=
 
 /-- Why `x` is not known to hold the only reference, in the user's terms. -/
 private def why (st : St) (x : FVarId) : M String := do
-  let some o := st.obj? x | return s!"`{← nameOf x}` is not a value the checker follows"
+  let some o := st.obj? x | return s!"{← nameOf x} is not a value the checker follows"
   match o.ext with
   | .shared w => return w
-  | .borrowed _ => return s!"`{← nameOf x}` is only borrowed here, so the caller still holds it"
+  | .borrowed _ => return s!"{← nameOf x} is only borrowed here, so the caller still holds it"
   | .none =>
     if o.parent.isSome then
-      return s!"it is still held as {if o.origin.isEmpty then "a field of another value" else o.origin}"
+      return s!"it is still held as {if o.origin.isEmpty then "part of another value" else o.origin}"
     if o.held x > 1 then
-      return s!"`{← nameOf x}` is used again afterwards, so a second reference to it is kept"
+      return s!"{← nameOf x} is used again afterwards, so a second reference to it is kept"
     if let some (y, _) := o.holders.find? (·.1 != x) then
-      return s!"`{← nameOf y}` still refers to the same value"
-    if let some c := st.heldField? o then
+      return s!"{← nameOf y} still refers to the same value"
+    if let some c := st.heldChild? o then
       if let some (y, _) := c.holders.head? then
-        return s!"`{← nameOf y}` still refers to {c.origin}"
-    return s!"`{← nameOf x}` holds no reference of its own"
+        return s!"{← nameOf y} still refers to {c.origin}"
+    return s!"{← nameOf x} holds no reference of its own"
+
+/-- Why the elements of `x` are not known to be held by it alone. -/
+private def whyElems (st : St) (x : FVarId) : M String := do
+  let some o := st.obj? x | return s!"{← nameOf x} is not a value the checker follows"
+  if o.elems.isNone then
+    return if o.elemsWhy.isEmpty then "nothing says its elements are unique" else o.elemsWhy
+  if !o.flawed.isEmpty then return "one of its slots was set to a value that is not unique"
+  if let some c := st.heldChild? o then
+    if let some (y, _) := c.holders.head? then
+      return s!"{← nameOf y} still refers to {c.origin}"
+  return "nothing says its elements are unique"
 
 private def isObjType (t : Expr) : Bool := t.isConstOf `obj || t.isConstOf `tobj
 
@@ -234,6 +292,21 @@ structure Callee where
   /-- Whether parameter `i` takes ownership of its argument. -/
   owned : Nat → Bool
 
+/-- Types whose values cannot contain a reference to anything else. -/
+private def plainData : List Name := [
+  ``Nat, ``Int, ``Bool, ``Unit, ``PUnit, ``Char, ``String, ``Float, ``Float32, ``Ordering,
+  ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize]
+
+/-- Whether `f`'s result is plain data, going by its type in the compiler or in the environment. -/
+private def returnsPlainData (f : Name) : CoreM Bool := do
+  let type? ← match ← getMonoDecl? f with
+    | some decl => pure (some decl.type)
+    | none => pure ((← getEnv).find? f |>.map (·.type))
+  let some type := type? | return false
+  match (resultType type).consumeMData with
+  | .const n _ => return plainData.contains n
+  | _ => return false
+
 private def getCallee (f : Name) : M Callee := do
   let ctx ← read
   if let some d := ctx.batch.find? (·.name == f) then
@@ -245,7 +318,9 @@ private def getCallee (f : Name) : M Callee := do
   let owned := fun i => !(((sig?.bind (·.params[i]?)).map (·.borrow)).getD false)
   if let some s := primTable[f]? then return { summary := s, known := true, owned }
   if let some s := findSummary? (← getEnv) f then return { summary := s, known := true, owned }
-  return { summary := { result := .shared }, known := false, owned }
+  -- Nothing is known about `f`. A pure function can keep a borrowed argument only inside what it
+  -- returns, so if it returns plain data, nothing was kept.
+  return { summary := { result := .shared }, known := ← returnsPlainData f, owned }
 
 /-- One of `a`'s references is handed to `dest`, which may keep it. -/
 private def consume (st : St) (a : FVarId) (dest : String) : M St := do
@@ -264,34 +339,47 @@ private def lendEscaping (st : St) (a : FVarId) (f : Name) : M St := do
 
 private def marker (st : St) (x : FVarId) (tag : String) (y : FVarId) : M St := do
   if st.exclusive y then
-    for j in st.depsOf y do addRequire { param := j, tag }
+    -- A value with an origin was taken out of something else, and rests on that.
+    requireDeps (st.depsOf y) tag ((st.obj? y).any (!·.origin.isEmpty))
     return st.moveRef y x
   else
     addError s!"{tag} {← nameOf y}" s!"{describeTag tag}, but {← why st y}"
     -- Carry on as if it held, so one mistake is reported once.
     return (st.dropRef y).newObj x { holders := [(x, 1)] }
 
+/-- What the call site knows about each argument, taken before any argument is consumed. -/
+structure ArgFacts where
+  var : Nat → Option FVarId
+  /-- Whether a condition the callee states about its parameters holds of our arguments. -/
+  holds : Dep → Bool
+  /-- What that rests on, in terms of our own parameters. -/
+  rests : Dep → Array Dep
+
 /-- Bind `x` to the result of calling `f`, as `f`'s summary describes it. -/
-private def bindResult (st : St) (x : FVarId) (f : Name) (callee : Callee)
-    (argVar : Nat → Option FVarId) (excl : Array Bool) (depsOf : Array (Array Nat)) : M St := do
+private def bindResult (st : St) (x : FVarId) (f : Name) (callee : Callee) (args : ArgFacts) :
+    M St := do
   let noPromise := s!"it comes from `{f}`, which makes no promise about its result"
   let conditional := s!"it comes from `{f}`, whose result is only unique when its argument is"
+  let noElems := s!"it comes from `{f}`, which makes no promise about its elements"
   match callee.summary.result with
   | .shared => return st.newObj x { holders := [(x, 1)], ext := .shared noPromise }
-  | .tracked deps aliases =>
-    let ok := deps.all fun i => excl[i]?.getD false
-    let newDeps := deps.foldl (init := #[]) fun acc i => unionNat acc (depsOf[i]?.getD #[])
+  | .tracked deps aliases elems =>
+    let rests (ds : Array Dep) := ds.foldl (init := #[]) fun acc d => unionDep acc (args.rests d)
+    let ok := deps.all args.holds
+    let elems := elems.bind fun ds => if ds.all args.holds then some (rests ds) else none
     match aliases with
     | #[] =>
-      if ok then return st.newObj x { holders := [(x, 1)], deps := newDeps }
-      else return st.newObj x { holders := [(x, 1)], ext := .shared conditional }
+      if ok then
+        return st.newObj x { holders := [(x, 1)], deps := rests deps, elems, elemsWhy := noElems }
+      else
+        return st.newObj x { holders := [(x, 1)], ext := .shared conditional }
     | #[i] =>
       -- The result may be the borrowed argument itself, with one more reference: ours.
-      match argVar i with
+      match args.var i with
       | some a =>
         if (st.obj? a).isSome then
           let st := ((st.alias x a).addRef x).modifyObj x fun o =>
-            { o with deps := unionNat o.deps newDeps }
+            { o with deps := unionDep o.deps (rests deps) }
           return if ok then st else st.share x conditional
         else
           return st.newObj x { holders := [(x, 1)], ext := .shared noPromise }
@@ -299,7 +387,7 @@ private def bindResult (st : St) (x : FVarId) (f : Name) (callee : Callee)
     | _ =>
       let mut st := st
       for i in aliases do
-        if let some a := argVar i then st := st.share a s!"`{f}` may have returned it"
+        if let some a := args.var i then st := st.share a s!"`{f}` may have returned it"
       return st.newObj x { holders := [(x, 1)], ext := .shared noPromise }
 
 private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (Arg .impure)) :
@@ -316,10 +404,23 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
   let depsOf := args.map fun
     | .fvar a => st.depsOf a
     | _ => #[]
+  let elemsOf := args.map fun
+    | .fvar a => st.elemsOk a
+    | _ => none
+  let facts : ArgFacts := {
+    var := argVar
+    holds := fun d => if d.elems then (elemsOf[d.param]?.join).isSome else excl[d.param]?.getD false
+    rests := fun d => if d.elems then (elemsOf[d.param]?.join).getD #[] else depsOf[d.param]?.getD #[] }
   for r in callee.summary.requires do
     if let some a := argVar r.param then
-      if excl[r.param]! then
-        for j in depsOf[r.param]! do addRequire { param := j, tag := r.tag }
+      if facts.holds r.dep then
+        requireDeps (facts.rests r.dep) r.tag (r.via || (st.obj? a).any (!·.origin.isEmpty))
+      else if r.elems then
+        addError s!"{r.tag} elements {← nameOf a}"
+          s!"{describeTag r.tag}, which here is an element of {← nameOf a}, but {← whyElems st a}"
+      else if r.via then
+        addError s!"{r.tag} {← nameOf a}"
+          s!"{describeTag r.tag}, which here comes out of {← nameOf a}, but {← why st a}"
       else
         addError s!"{r.tag} {← nameOf a}" s!"{describeTag r.tag}, but {← why st a}"
   let mut st := st
@@ -330,12 +431,107 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
       else if !callee.known || callee.summary.escapes.contains i then
         st ← lendEscaping st a f
   unless isObjType type do return st
-  st ← bindResult st x f callee argVar excl depsOf
+  st ← bindResult st x f callee facts
   -- Remember which structure the result is, so its fields can be read against their contracts.
   let env ← getEnv
   let base := if f.isStr && f.getString! == "_redArg" then f.getPrefix else f
   let ctor? := (env.find? base).bind fun info => structCtor? env (resultType info.type)
   return st.modifyObj x fun o => { o with ctor? := o.ctor? <|> ctor? }
+
+/--
+After an update that is in place when the array is unique and a copy when it is not, the result is
+the caller's own either way. What rested on the array being unique is now only what we know about
+its elements: a copy shares them with the original.
+-/
+private def settle (a : Obj) : Obj :=
+  { a with deps := #[], elems := a.elems.map (unionDep · a.deps) }
+
+/--
+An operation on an array element. `none` means it could not be followed (the array is not one we
+track, or is not unique and so is copied) and the caller falls back to the ordinary call rule.
+-/
+private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
+    (args : Array (Arg .impure)) : M (Option St) := do
+  let var? (i : Nat) : Option FVarId :=
+    match args[i]? with
+    | some (.fvar v) => some v
+    | _ => none
+  let some arr := var? ep.arr | return none
+  let some aid := st.objOf[arr]? | return none
+  let a := st.getObj aid
+  let arrName ← nameOf arr
+  match ep.op with
+  | .read owned =>
+    unless tracked do return some st
+    let key? := var? ep.idx
+    let hold (st : St) : St := if owned then st.addRef x else st
+    -- The same slot read again is the same object.
+    if let some cid := key?.bind fun k => a.slots.lookup k then
+      return some (hold { st with objOf := st.objOf.insert x cid })
+    -- An element already taken out under another index may be this very one.
+    let out := a.slots.filter fun (_, cid) =>
+      let c := st.getObj cid
+      !c.holders.isEmpty && c.ext == .none
+    let maybeSame := s!"it may be the same element as another one taken out of {arrName}"
+    let mut st := st
+    for (_, cid) in out do
+      st := st.modifyId cid fun c => { c with ext := .shared maybeSame }
+    let element := s!"it is an element of {arrName}, and"
+    let child : Obj :=
+      if !out.isEmpty then
+        { parent := some aid, ext := .shared maybeSame }
+      else if key?.any a.flawed.contains then
+        { parent := some aid, ext := .shared s!"{element} that slot was set to a value that is not unique" }
+      else match a.elems with
+        | some ds => { parent := some aid, deps := unionDep a.deps ds, origin := s!"an element of {arrName}" }
+        | none =>
+          let clause := if a.elemsWhy.isEmpty then "nothing says its elements are unique" else a.elemsWhy
+          { parent := some aid, ext := .shared s!"{element} {clause}" }
+    let cid := st.next
+    st := hold (st.newObj x child)
+    if let some k := key? then
+      st := st.modifyId aid fun a => { a with slots := (k, cid) :: a.slots }
+    return some st
+  | .store | .push =>
+    -- A shared array is copied; that is the ordinary call rule.
+    unless st.sole arr do return none
+    let key? := if ep.op == .store then var? ep.idx else none
+    -- In place: `x` is the same array.
+    let mut st := (st.moveRef arr x).modifyId aid settle
+    if let some k := key? then
+      -- Whatever the slot held is released.
+      if let some cid := a.slots.lookup k then st := st.orphan cid
+      st := st.modifyId aid fun a =>
+        { a with slots := a.slots.filter (·.1 != k), flawed := a.flawed.filter (· != k) }
+    if let some v := var? ep.val then
+      if let some vid := st.objOf[v]? then
+        if st.exclusive v then
+          -- The reference moves from the variable into the slot.
+          let vdeps := st.depsOf v
+          st := (st.dropRef v).modifyId vid fun c =>
+            { c with parent := some aid, origin := "an element of the array built here" }
+          st := st.modifyId aid fun a => { a with
+            elems := a.elems.map (unionDep · vdeps)
+            slots := match key? with
+              | some k => (k, vid) :: a.slots
+              | none => a.slots }
+        else
+          let w ← why st v
+          st ← consume st v "an array"
+          st := st.modifyId aid fun a =>
+            match key? with
+            | some k => { a with flawed := k :: a.flawed }
+            | none => { a with elems := none, elemsWhy := s!"one of its elements is not unique: {w}" }
+    return some st
+  | .keep reorders =>
+    unless st.sole arr do return none
+    let st := (st.moveRef arr x).modifyId aid settle
+    unless reorders do return some st
+    -- Elements may have changed slots: forget which is where. The array still holds them all.
+    return some <| st.modifyId aid fun a =>
+      if a.flawed.isEmpty then { a with slots := [] }
+      else { a with slots := [], flawed := [], elems := none
+                    elemsWhy := "one of its slots was set to a value that is not unique" }
 
 /--
 `x := ctor args`. An argument for a `@*` field that arrives unique becomes a field object held by
@@ -349,7 +545,7 @@ private def build (st : St) (x : FVarId) (tracked : Bool) (info : CtorInfo)
   let id := st.next
   let mut st := st
   let mut held : List (Nat × Nat) := []
-  let mut deps : Array Nat := #[]
+  let mut deps : Array Dep := #[]
   let mut flaw : Option String := none
   for slot in [0:args.size] do
     let .fvar a := args[slot]! | continue
@@ -359,7 +555,7 @@ private def build (st : St) (x : FVarId) (tracked : Bool) (info : CtorInfo)
       if field.unique then
         if st.exclusive a then
           -- The reference moves from the variable into the field.
-          deps := unionNat deps (st.depsOf a)
+          deps := unionDep deps (st.depsOf a)
           st := (st.dropRef a).modifyId cid fun c =>
             { c with parent := some id, origin := s!"field `{field.name}` of the value built here" }
           held := (slot, cid) :: held
@@ -383,7 +579,7 @@ private def build (st : St) (x : FVarId) (tracked : Bool) (info : CtorInfo)
 /-- `x := y.slot`. Names the object the field holds; `y` still holds it. -/
 private def project (st : St) (x : FVarId) (slot : Nat) (y : FVarId) : M St := do
   let yName ← nameOf y
-  let some pid := st.objOf[y]? | return st.newObj x { ext := .shared s!"it is a field of `{yName}`" }
+  let some pid := st.objOf[y]? | return st.newObj x { ext := .shared s!"it is a field of {yName}" }
   let parent := st.getObj pid
   -- The same field read twice is the same object.
   if let some cid := parent.fields.lookup slot then
@@ -395,11 +591,15 @@ private def project (st : St) (x : FVarId) (slot : Nat) (y : FVarId) : M St := d
     | some field =>
       if field.unique then
         { parent := some pid, deps := parent.deps, ctor? := field.ctor?
-          origin := s!"field `{field.name}` of `{yName}`" }
+          origin := s!"field `{field.name}` of {yName}" }
       else
-        let w := s!"it is field `{field.name}` of `{yName}`, and `{field.name}` is not marked `@*`"
+        let w := s!"it is field `{field.name}` of {yName}, and `{field.name}` is not marked `@*`"
         { parent := some pid, ext := .shared w, ctor? := field.ctor? }
-    | none => { parent := some pid, ext := .shared s!"it is a field of `{yName}`" }
+    | none =>
+      let w := match parent.ext with
+        | .shared w => s!"it is part of a value that is not unique: {w}"
+        | _ => s!"it is a field of {yName}"
+      { parent := some pid, ext := .shared w }
   let cid := st.next
   return (st.newObj x child).modifyId pid fun p => { p with fields := (slot, cid) :: p.fields }
 
@@ -420,7 +620,18 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
       let what := if (toString f).contains "._closed_" then "this value" else s!"`{f}`"
       let w := s!"{what} is a constant, created once and shared by every use"
       return if tracked then st.newObj x { ext := .shared w } else st
-    call st x d.type f args
+    if let some ep := elemPrims[f]? then
+      if let some st ← elemOp st x tracked ep args then return st
+    let st ← call st x d.type f args
+    -- What the trusted operations do to elements.
+    if emptyArrays.contains f then
+      return st.modifyObj x fun o => { o with elems := some #[] }
+    if f == ``Array.replicate then
+      return st.modifyObj x fun o => { o with elemsWhy := "every slot holds the same value" }
+    if elemPrims.contains f then
+      let w := "it is a copy of an array that was not unique, so its elements are held twice"
+      return st.modifyObj x fun o => { o with elemsWhy := w }
+    return st
   | .ctor (i := info) (args := args) .. | .reuse (i := info) (args := args) .. =>
     build st x tracked info args
   | .pap f args =>
@@ -448,16 +659,20 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
   | _ => return st
 
 private def ret (st : St) (x : FVarId) : M Unit := do
+  let elems := st.elemsOk x
   let contribution : Result :=
     match st.obj? x with
-    | none => .tracked #[] #[]
+    | none => .tracked #[] #[] (some #[])
     | some o =>
       match o.ext with
       | .shared _ => .shared
-      | .borrowed i => if st.intact o x then .tracked #[] #[i] else .shared
-      | .none => if st.intact o x then .tracked o.deps #[] else .shared
+      | .borrowed i => if st.intact o x then .tracked #[] #[i] elems else .shared
+      | .none => if st.intact o x then .tracked o.deps #[] elems else .shared
+  let elemsWhy? ← if elems.isNone && (st.obj? x).isSome then pure (some (← whyElems st x)) else pure none
   modify fun acc =>
-    { acc with result := some <| match acc.result with
+    { acc with
+      elemsWhy := acc.elemsWhy <|> elemsWhy?
+      result := some <| match acc.result with
         | none => contribution
         | some r => r.join contribution }
 
@@ -498,15 +713,46 @@ private def analyzeDecl (decl : Decl .impure) (ctx : Ctx) : CompilerM Acc := do
     let p := decl.params[i]!
     if isObjType p.type then
       let ctor? := binderTypes[i]?.bind (structCtor? env)
+      -- Assumed of every parameter, and recorded as a dependency: it is ours alone if the caller's
+      -- was, and its elements are its own if the caller's were. Whoever relies on either turns the
+      -- dependency into a requirement on our callers.
+      let elems := some #[{ param := i, elems := true }]
       st := st.newObj p.fvarId <|
-        if p.borrow then { ext := .borrowed i, ctor? }
-        -- Ours alone, provided the caller's was: recorded as a dependency on parameter `i`.
-        else { holders := [(p.fvarId, 1)], deps := #[i], ctor? }
+        if p.borrow then { ext := .borrowed i, ctor?, elems }
+        else { holders := [(p.fvarId, 1)], deps := #[{ param := i }], ctor?, elems }
   let (_, acc) ← (go st body).run ctx |>.run {}
   return acc
 
 private def Acc.toSummary (acc : Acc) : Summary :=
-  { requires := acc.requires, result := acc.result.getD (.tracked #[] #[]), escapes := acc.escapes }
+  { requires := acc.requires
+    result := acc.result.getD (.tracked #[] #[] (some #[]))
+    escapes := acc.escapes }
+
+/-- A function with a contract may rely on its parameters only as far as the contract says. -/
+private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract : Contract) :
+    CompilerM Unit := do
+  let label (i : Nat) : String :=
+    match contract.params[i]? with
+    | some (binder, _) => binderLabel binder i
+    | none => s!"argument {i + 1}"
+  let declared (dep : Dep) : Bool :=
+    if dep.elems then contract.elemParams[dep.param]?.getD false
+    else (contract.params[dep.param]?.map (·.2)).getD false
+  for r in s.requires do
+    unless declared r.dep do
+      if r.elems then
+        logError s!"{describeTag r.tag}, and here that is an element of `{label r.param}`, whose elements are not marked `@*`"
+      else
+        logError s!"{describeTag r.tag}, and here that depends on `{label r.param}`, which is not marked `@*`"
+  if contract.resultElems then
+    let promise := s!"`{d.name}` promises a result whose elements are unique"
+    match s.result with
+    | .tracked _ _ (some deps) =>
+      for dep in deps do
+        unless declared dep do
+          let what := if dep.elems then s!"the elements of `{label dep.param}`, which are" else s!"`{label dep.param}`, which is"
+          logError s!"{promise}, and here that depends on {what} not marked `@*`"
+    | _ => logError s!"{promise}, but {acc.elemsWhy.getD "nothing says they are"}"
 
 /-- Check one batch: iterate the batch's summaries to a fixed point, then report and store. -/
 def checkBatch (decls : Array (Decl .impure)) : CompilerM Unit := do
@@ -529,14 +775,7 @@ def checkBatch (decls : Array (Decl .impure)) : CompilerM Unit := do
     let s := acc.toSummary
     saveSummary d.name s
     for (_, e) in acc.errors do logError e
-    -- A function with a contract may rely on a parameter being unique only if it says so.
-    if let some contract ← getContract? d.name then
-      for r in s.requires do
-        unless (contract.params[r.param]?.map (·.2)).getD false do
-          let p := match contract.params[r.param]? with
-            | some (binder, _) => binderLabel binder r.param
-            | none => s!"argument {r.param + 1}"
-          logError s!"{describeTag r.tag}, and here that depends on `{p}`, which is not marked `@*`"
+    if let some contract ← getContract? d.name then checkContract d s acc contract
 
 def checkPass : Pass where
   name := `uniqueCheck

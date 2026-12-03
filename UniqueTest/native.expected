@@ -18,10 +18,6 @@ twoFresh 3
 shared RC uniq:bump/xs
 keptAlive 6
 viaUnknown 3
-mapBump 2
-shared RC uniq:bump/xs
-shared RC uniq:bump/xs
-mapBumpShared 4
 counters 10
 shared RC uniq:Counter.peekSteal/result
 peekSteal 0
@@ -35,3 +31,18 @@ shared RC uniq:bump/xs
 keepBuf 1
 shared RC uniq:bump/xs
 dupBuf 1
+elements 19
+put 14
+shared RC uniq:bump/xs
+unmarked 2
+shared RC uniq:bump/xs
+shared RC uniq:bump/xs
+sameRows 3
+shared RC uniq:bump/xs
+addShared 6
+shared RC uniq:bump/xs
+twoOut 4
+shared RC uniq:bump/xs
+keepRow 4
+shared RC uniq:bump/xs
+twoSlots 4

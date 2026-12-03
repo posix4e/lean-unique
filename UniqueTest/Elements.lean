@@ -1,0 +1,229 @@
+import UniqueTest.Common
+
+/-!
+# Arrays whose elements are unique
+
+`@* Array (@* Array Nat)`: the array is unique, and each row is held by the array alone. A row can
+then be taken out, updated in place and put back, which is what `Array.modify` and `Array.map` do:
+read the slot, overwrite it with a placeholder (releasing the row), update, store back.
+
+Run-time evidence comes from `bump`'s marker on each row.
+-/
+
+set_option compiler.check true
+
+/-! ## Accepted -/
+
+/-- Pushing unique rows onto an empty array. -/
+def mkRows (n : Nat) : @* Array (@* Array Nat) :=
+  ((Array.mkEmpty 2).push (mk (n + 1))).push (mk (n + 2))
+
+/-- Take a row out, leaving a placeholder; update it; put it back. -/
+def bumpAt (xss : @* Array (@* Array Nat)) (i : Nat) : @* Array (@* Array Nat) :=
+  if h : i < xss.size then
+    let (x, xss) := xss.swapAt i #[]
+    xss.set! i (bump x 0)
+  else xss
+
+/-- `Array.map` becomes a loop over slots, specialised to `bump`. -/
+def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) := xss.map (bump · 0)
+
+def bumpLoop (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) := Id.run do
+  let mut xss := xss
+  for i in [0:xss.size] do
+    xss := xss.modify i (bump · 0)
+  return xss
+
+/-- Dropping the array releases its rows, so the one read out is the caller's alone. -/
+def firstRow (xss : @* Array (@* Array Nat)) : @* Array Nat := xss[0]!
+
+def addRow (xss : @* Array (@* Array Nat)) (row : @* Array Nat) : @* Array (@* Array Nat) :=
+  xss.push row
+
+/-- Reading through a borrowed array. -/
+def sizes (xss : @& Array (@* Array Nat)) : Nat := xss.foldl (· + ·.size) 0
+
+/--
+No contract at all. The checker infers that this needs a unique array with unique rows, and holds
+callers to it.
+-/
+def mapPlain (xss : Array (Array Nat)) : Array (Array Nat) := xss.map (bump · 0)
+
+@[noinline] def runElements (n : Nat) : Nat :=
+  let rows := mkRows n
+  let rows := bumpAt rows 0
+  let rows := bumpAt rows 99
+  let rows := bumpAll rows
+  let rows := bumpLoop rows
+  let rows := addRow rows (mk (n + 3))
+  let total := sizes rows
+  let rows := mapPlain rows
+  (bumpCall (firstRow rows) 0).size + total
+
+/-- info: 19 -/
+#guard_msgs in
+#eval runElements 3
+
+/--
+One function, used both ways. `put` has no contract; its inferred summary says the result's rows
+are unique if the array's were and the new row is. So it serves an array of shared rows and an
+array of unique rows alike, and only the second can go on to `bumpAll`.
+-/
+def put (xss : Array (Array Nat)) (i : Nat) (row : Array Nat) : Array (Array Nat) :=
+  xss.set! i row
+
+@[noinline] def runPut (n : Nat) : Nat :=
+  let kept := mk (n + 7)
+  let a := put (mkRows n) 0 kept
+  let b := bumpAll (put (mkRows (n + 10)) 0 (mk (n + 8)))
+  a.size + b.size + kept.size
+
+/-- info: 14 -/
+#guard_msgs in
+#eval runPut 3
+
+/-! ## Rejected -/
+
+-- The contract does not say the rows are unique, so `bump` cannot rely on it. Nothing prints when
+-- the rows happen to be unique; with the same row in two slots, the first use does.
+/--
+error: `bump` needs `xs` to be unique, and here that is an element of `xss`, whose elements are not marked `@*`
+-/
+#guard_msgs in
+def unmarked (xss : @* Array (Array Nat)) : @* Array (Array Nat) := xss.map (bump · 0)
+
+/--
+error: `bump` needs `xs` to be unique, which here is an element of an intermediate value, but one of its elements is not unique: it was also given to an array
+-/
+#guard_msgs in
+@[noinline] def runUnmarked (n : Nat) : Nat :=
+  let r := mk n
+  (unmarked (((Array.mkEmpty 2).push r).push r)).size
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 2
+-/
+#guard_msgs in
+#eval runUnmarked 3
+
+-- `Array.replicate` puts one value in every slot.
+/--
+error: `sameRows` promises a result whose elements are unique, but every slot holds the same value
+-/
+#guard_msgs in
+def sameRows (n : Nat) : @* Array (@* Array Nat) := Array.replicate n (mk n)
+
+/--
+error: `bump` needs `xs` to be unique, which here is an element of an intermediate value, but it comes from `sameRows`, which makes no promise about its elements
+-/
+#guard_msgs in
+@[noinline] def runSameRows (n : Nat) : Nat := (bumpAll (sameRows n)).size
+
+/--
+info: shared RC uniq:bump/xs
+shared RC uniq:bump/xs
+---
+info: 3
+-/
+#guard_msgs in
+#eval runSameRows 3
+
+-- A row that is not unique makes the array's rows not unique.
+/--
+error: `addShared` promises a result whose elements are unique, and here that depends on `row`, which is not marked `@*`
+-/
+#guard_msgs in
+def addShared (xss : @* Array (@* Array Nat)) (row : Array Nat) : @* Array (@* Array Nat) :=
+  xss.push row
+
+/--
+error: `bump` needs `xs` to be unique, which here is an element of an intermediate value, but it comes from `addShared`, which makes no promise about its elements
+-/
+#guard_msgs in
+@[noinline] def runAddShared (n : Nat) : Nat :=
+  let r := mk n
+  (bumpAll (addShared (mkRows n) r)).size + r.size
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 6
+-/
+#guard_msgs in
+#eval runAddShared 3
+
+-- While the array is still needed, a row read out of it is still held by it.
+/--
+error: `bump` needs `xs` to be unique, but it is still held as an element of `xss`
+-/
+#guard_msgs in
+def twoOut (xss : @* Array (@* Array Nat)) (i j : Nat) : Array Nat × Array Nat :=
+  (bump xss[i]! 0, bump xss[j]! 0)
+
+@[noinline] def runTwoOut (n : Nat) : Nat := (twoOut (mkRows n) 0 1).1.size
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 4
+-/
+#guard_msgs in
+#eval runTwoOut 3
+
+-- Holding a row on the side means the array no longer has its rows to itself.
+/--
+error: `bumpAll` needs `xss` to be unique, but `r` still refers to an element of `xss`
+---
+error: `bump` needs `xs` to be unique, which here is an element of `xss`, but `r` still refers to an element of `xss`
+-/
+#guard_msgs in
+def keepRow (xss : @* Array (@* Array Nat)) : Array (Array Nat) × Array Nat :=
+  let r := xss[0]!
+  (bumpAll xss, r)
+
+@[noinline] def runKeepRow (n : Nat) : Nat := (keepRow (mkRows n)).2.size
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 4
+-/
+#guard_msgs in
+#eval runKeepRow 3
+
+-- Two reads under different index variables may be the same slot. If they are, overwriting it
+-- releases the array's reference but the other variable still holds the row.
+/--
+error: `bump` needs `xs` to be unique, but it may be the same element as another one taken out of `xss`
+-/
+#guard_msgs in
+def twoSlots (xss : @* Array (@* Array Nat)) (i j : Nat) : Array Nat × Array Nat :=
+  let a := xss[i]!
+  let b := xss[j]!
+  let xss := xss.set! i #[]
+  (bump a 0, b.push xss.size)
+
+@[noinline] def runTwoSlots (n : Nat) : Nat := (twoSlots (mkRows n) 0 0).1.size
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 4
+-/
+#guard_msgs in
+#eval runTwoSlots 3
+
+-- A real catch. When `i` is out of bounds, `swapAt!` panics and hands back the placeholder as if it
+-- were the row, and the placeholder is a constant that every call shares. `bumpAt` above checks
+-- the bound instead. Not run here: the panic message carries library line numbers.
+/--
+error: `bump` needs `xs` to be unique, but it is part of a value that is not unique: it comes from `panicCore`, which makes no promise about its result
+---
+error: `bumpAtBang` promises a result whose elements are unique, but it is a copy of an array that was not unique, so its elements are held twice
+-/
+#guard_msgs in
+def bumpAtBang (xss : @* Array (@* Array Nat)) (i : Nat) : @* Array (@* Array Nat) :=
+  let (x, xss) := xss.swapAt! i #[]
+  xss.set! i (bump x 0)

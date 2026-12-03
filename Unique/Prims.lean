@@ -17,7 +17,7 @@ Two kinds of entry:
 namespace Unique
 open Lean
 
-private def fresh : Summary := { result := .tracked #[] #[] }
+private def fresh : Summary := { result := .tracked #[] #[] none }
 
 private def reads : Summary := { result := .shared }
 
@@ -50,5 +50,54 @@ def primTable : Std.HashMap Name Summary := Std.HashMap.ofList [
   (``ByteArray.get, reads),
   (``ByteArray.uget, reads)
 ]
+
+/-!
+## Operations on array elements
+
+These need more than a summary, because what they do depends on a slot. The checker follows them
+directly (`elemOp` in `Check.lean`); this table says which argument is the array, the index and
+the value.
+
+* **read**: the element at a slot. The array still holds it. `owned` reads return a reference of
+  their own; borrowed reads do not.
+* **store**: overwrite a slot. On a unique array this happens in place and releases what the slot
+  held, which is how an element taken out becomes the caller's alone.
+* **push**: add an element.
+* **keep**: the same array back with the same elements (`reorders`: possibly in other slots).
+-/
+
+inductive ElemOp where
+  | read (owned : Bool)
+  | store
+  | push
+  | keep (reorders : Bool)
+  deriving Inhabited, BEq
+
+structure ElemPrim where
+  op : ElemOp
+  arr : Nat
+  idx : Nat := 0
+  val : Nat := 0
+  deriving Inhabited
+
+def elemPrims : Std.HashMap Name ElemPrim := Std.HashMap.ofList [
+  (``Array.getInternal, { op := .read true, arr := 1, idx := 2 }),
+  (``Array.get!Internal, { op := .read true, arr := 2, idx := 3 }),
+  (``Array.uget, { op := .read true, arr := 1, idx := 2 }),
+  (`Array.getInternalBorrowed, { op := .read false, arr := 1, idx := 2 }),
+  (`Array.get!InternalBorrowed, { op := .read false, arr := 2, idx := 3 }),
+  (`Array.ugetBorrowed, { op := .read false, arr := 1, idx := 2 }),
+  (``Array.set, { op := .store, arr := 1, idx := 2, val := 3 }),
+  (``Array.set!, { op := .store, arr := 1, idx := 2, val := 3 }),
+  (``Array.setIfInBounds, { op := .store, arr := 1, idx := 2, val := 3 }),
+  (``Array.uset, { op := .store, arr := 1, idx := 2, val := 3 }),
+  (``Array.push, { op := .push, arr := 1, val := 2 }),
+  (``Array.pop, { op := .keep false, arr := 1 }),
+  (``Array.swap, { op := .keep true, arr := 1 }),
+  (``Array.swapIfInBounds, { op := .keep true, arr := 1 })
+]
+
+/-- Fresh arrays with no elements: trivially, every element is held by the array alone. -/
+def emptyArrays : List Name := [``Array.mkEmpty, ``Array.emptyWithCapacity]
 
 end Unique

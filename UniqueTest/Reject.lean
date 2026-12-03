@@ -190,36 +190,6 @@ def viaUnknown (xs : @* Array Nat) : @* Array Nat := xs.reverse
 #guard_msgs in
 #eval runViaUnknown 3
 
--- Elements read out of an array are, as far as the checker knows, still held by the array.
--- Conservative when the outer array is itself unique: `Array.map` then takes each element out
--- before calling the function, so nothing prints. Saying so needs a contract on the elements
--- (`@* Array (@* Array Nat)`), which is the next milestone. With a shared outer array it is a
--- real violation, and both elements print.
-/--
-error: `bump` needs `xs` to be unique, but it comes from `Array.uget`, which makes no promise about its result
--/
-#guard_msgs in
-def mapBump (xss : Array (Array Nat)) : Array (Array Nat) := xss.map (bump · 0)
-
-@[noinline] def runMapBump (n : Nat) : Nat := (mapBump #[mk n, mk (n + 1)]).size
-
-/-- info: 2 -/
-#guard_msgs in
-#eval runMapBump 3
-
-@[noinline] def runMapBumpShared (n : Nat) : Nat :=
-  let xss := #[mk n, mk (n + 1)]
-  (mapBump xss).size + xss.size
-
-/--
-info: shared RC uniq:bump/xs
-shared RC uniq:bump/xs
----
-info: 4
--/
-#guard_msgs in
-#eval runMapBumpShared 3
-
 -- A definition with no parameters is evaluated once and shared, so it can promise nothing.
 /--
 error: `constant` is a constant, which is created once and shared, so its result cannot be `@*`

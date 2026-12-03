@@ -88,7 +88,7 @@ error: `Counter.stealShared` promises a unique result, and here that depends on 
 def Counter.stealShared (c : Counter) : @* Array Nat := c.buf
 
 /--
-error: `Counter.stealShared` promises a unique result, but `c` is used again afterwards, so a second reference to it is kept
+error: `Counter.stealShared` promises a unique result, which here comes out of `c`, but `c` is used again afterwards, so a second reference to it is kept
 -/
 #guard_msgs in
 @[noinline] def runStealShared (n : Nat) : Nat :=
