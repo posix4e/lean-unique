@@ -1,0 +1,38 @@
+#!/bin/sh
+# Mutation check: break one checker rule at a time and confirm the suite notices. A suite that
+# still passes with a rule removed is not testing that rule.
+#
+#   dec ignored  -> the checker stops seeing references being released, so it rejects a program
+#                   it should accept (Accept.lean fails to build)
+#   inc ignored  -> the checker stops seeing second references, so it accepts a program whose
+#                   marker fires (the expected errors in Reject.lean go missing)
+set -e
+cd "$(dirname "$0")/.."
+file=Unique/Check.lean
+backup=$(mktemp)
+cp "$file" "$backup"
+trap 'cp "$backup" "$file"; rm -f "$backup"' EXIT
+
+mutate() {
+  name=$1; from=$2; to=$3
+  cp "$backup" "$file"
+  if ! grep -qF "$from" "$file"; then echo "FAIL: $name: rule not found in $file"; exit 1; fi
+  python3 - "$file" "$from" "$to" <<'PY'
+import sys
+path, old, new = sys.argv[1:]
+src = open(path).read()
+assert src.count(old) == 1, old
+open(path, "w").write(src.replace(old, new))
+PY
+  if lake build >/dev/null 2>&1; then
+    echo "FAIL: $name: the suite still passes with this rule removed"; exit 1
+  fi
+  echo "ok: $name is caught"
+}
+
+mutate "dec ignored" "go (st.dropRef x n) k" "go st k"
+mutate "inc ignored" "go (st.addRef x n) k" "go st k"
+
+cp "$backup" "$file"
+lake build >/dev/null 2>&1
+echo "ok: original restored and building"

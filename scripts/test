@@ -1,0 +1,8 @@
+#!/bin/sh
+# Build everything (the `#guard_msgs` in UniqueTest/ are the static and interpreted checks), then
+# run the same drivers as native code and compare what the markers print.
+set -e
+cd "$(dirname "$0")/.."
+lake build
+.lake/build/bin/unique-test 2>&1 | diff -u UniqueTest/native.expected -
+echo "ok: static verdicts, interpreted run and native run all agree"

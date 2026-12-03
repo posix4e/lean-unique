@@ -1,0 +1,16 @@
+# Uniqueness types for Lean 4, as a prototype: `@* T` contracts checked against what the compiler runs.
+name = "unique"
+defaultTargets = ["Unique", "UniqueTest", "unique-test"]
+
+# The annotation, the compiler passes and the checker.
+[[lean_lib]]
+name = "Unique"
+
+# The examples. Building this library is the test: every expectation is a `#guard_msgs`.
+[[lean_lib]]
+name = "UniqueTest"
+
+# The run-time checks again, as native code. Run by scripts/test.
+[[lean_exe]]
+name = "unique-test"
+root = "UniqueTestMain"

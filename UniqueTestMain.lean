@@ -1,0 +1,26 @@
+import UniqueTest
+
+/-!
+The same drivers as the `#eval`s in the suites, compiled to native code, so the run-time evidence
+does not rest on the interpreter alone. Markers print to stderr; `scripts/test` compares the
+combined output with `UniqueTest/native.expected`.
+-/
+
+def main (args : List String) : IO Unit := do
+  -- A run-time value, so nothing below is a compile-time constant.
+  let n := args.length + 3
+  let step (name : String) (value : Nat) : IO Unit := do
+    IO.eprintln s!"{name} {value}"
+  step "accept" (runAll n)
+  step "twice" (runTwice n)
+  step "alias" (runAlias n)
+  step "leak" (runLeak n)
+  step "lent" (runLent n)
+  step "condBad" (runCondBad n)
+  step "needsUnique" (runNeedsUnique n)
+  step "literal" (runLiteral 1)
+  step "twoFresh" (runTwoFresh n)
+  step "keptAlive" (keptAlive n)
+  step "viaUnknown" (runViaUnknown n)
+  step "mapBump" (runMapBump n)
+  step "mapBumpShared" (runMapBumpShared n)

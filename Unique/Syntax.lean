@@ -1,0 +1,57 @@
+import Lean
+
+/-!
+# `@* T`: a value nobody else holds
+
+`(xs : @* Array Nat)` on a parameter is the caller's obligation: on entry, `xs` has exactly one
+reference. On a result it is the function's promise. The annotation is metadata on the type, in the
+same way as Lean's own `@&`, so the kernel sees the plain type and every existing theorem applies.
+
+The compiler drops this metadata when it lowers a definition, so the contract is read here, from the
+declaration's type in the environment.
+-/
+
+namespace Unique
+open Lean Elab Term
+
+def markUnique (e : Expr) : Expr := mkAnnotation `unique e
+
+def isMarkedUnique (e : Expr) : Bool := (annotation? `unique e).isSome
+
+/-- `@* T` is `T`, held by exactly one reference. -/
+syntax:lead (name := uniqueType) "@* " term:lead : term
+
+@[term_elab uniqueType] def elabUniqueType : TermElab := fun stx expectedType? => do
+  match stx with
+  | `(@* $e) => return markUnique (← elabTerm e expectedType?)
+  | _ => throwUnsupportedSyntax
+
+/-- What a declaration's type says about uniqueness, binder by binder. -/
+structure Contract where
+  /-- Binder name and whether it is `@*`, in order. -/
+  params : Array (Name × Bool)
+  /-- Whether the result is `@*`. -/
+  result : Bool
+  deriving Inhabited, Repr
+
+def Contract.ofType (type : Expr) : Contract := Id.run do
+  let mut params := #[]
+  let mut e := type
+  repeat
+    match e with
+    | .forallE n d b _ =>
+      params := params.push (n, isMarkedUnique d)
+      e := b
+    | _ => break
+  return { params, result := isMarkedUnique e }
+
+def Contract.isTrivial (c : Contract) : Bool :=
+  !c.result && c.params.all (!·.2)
+
+/-- The contract of `declName`, or `none` when its type has no `@*` at a binder or the result. -/
+def getContract? (declName : Name) : CoreM (Option Contract) := do
+  let some info := (← getEnv).find? declName | return none
+  let c := Contract.ofType info.type
+  return if c.isTrivial then none else some c
+
+end Unique
