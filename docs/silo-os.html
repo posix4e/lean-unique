@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lean-unique on silo-os: what it found and what it cost</title>
+<meta name="description" content="Uniqueness contracts on a Lean unikernel: the copies they found, and build-time and run-time measurements.">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1c1a; --muted: #6b6860; --rule: #e2dfd6;
+    --code-bg: #f1eee6; --accent: #1f5fa8; --ok: #2f7a4b; --todo: #9a6a12; --err: #a8322a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16171a; --fg: #e6e3dc; --muted: #9a968c; --rule: #2c2e33;
+      --code-bg: #1f2125; --accent: #7fb2ee; --ok: #6fc18d; --todo: #d9a94e; --err: #ee8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  }
+  main { max-width: 44rem; margin: 0 auto; padding: 4rem 1.25rem 5rem; }
+  h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 .6rem; letter-spacing: -.01em; }
+  h2 { font-size: 1.3rem; margin: 3rem 0 .6rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1.02rem; margin: 1.6rem 0 .3rem; }
+  p { margin: .7rem 0; }
+  .lede { font-size: 1.15rem; color: var(--muted); margin: 0 0 1.6rem; }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  code, pre { font: .86em/1.55 "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: .08em .3em; border-radius: 3px; }
+  pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; margin: 1rem 0; }
+  pre code { background: none; padding: 0; font-size: 1em; }
+  .err { color: var(--err); }
+  .note { color: var(--muted); }
+  ol, ul { padding-left: 1.3rem; }
+  li { margin: .35rem 0; }
+  .steps { list-style: none; padding: 0; counter-reset: s; }
+  .steps li { counter-increment: s; position: relative; padding-left: 2.4rem; margin: 1rem 0; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: .1rem; width: 1.6rem; height: 1.6rem;
+    border: 1px solid var(--rule); border-radius: 50%; text-align: center; line-height: 1.5rem;
+    font: 600 .8rem/1.5rem ui-sans-serif, system-ui, sans-serif; color: var(--muted);
+  }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: .55rem .6rem .55rem 0; border-bottom: 1px solid var(--rule); }
+  th { font: 600 .74rem/1.4 ui-sans-serif, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .tag { font: 600 .72rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
+  .done { color: var(--ok); } .next { color: var(--todo); }
+  .links { font: .92rem/1.6 ui-sans-serif, system-ui, sans-serif; margin: 1.4rem 0 0; }
+  .links a { margin-right: 1.1rem; }
+  footer { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<main>
+
+<p class="links"><a href="./">&larr; lean-unique</a></p>
+<h1>On a real program: silo-os</h1>
+<p class="lede">The checker was first used outside its own examples on a Lean unikernel. It found
+copies that were happening, the fixes were measurable, and the checker itself cost little.</p>
+
+<p><a href="https://github.com/posix4e/silo-os">silo-os</a> is a unikernel for AWS Nitro Enclaves
+written in Lean, with its own minimal runtime in place of Lean's. Three pieces of it were put under
+<code>@*</code> contracts: the decoder for frames arriving from the parent, the writer of vsock
+packets, and the writer of virtqueue descriptors. The change is
+<a href="https://github.com/posix4e/silo-os/pull/3">posix4e/silo-os#3</a>.</p>
+
+<h2>How it was measured</h2>
+<ul>
+  <li>One machine: Apple M5 Max, macOS, arm64.</li>
+  <li>The hosted build, where silo-os runs as an ordinary process. Nothing here was measured in an
+    enclave or under an emulator.</li>
+  <li>Medians. Build times are from 5 clean builds of each variant, interleaved. Run-time figures
+    are from 10 runs each.</li>
+  <li>The benchmark programs were written for this measurement and are not in the repository, so
+    these numbers cannot yet be reproduced with one command.</li>
+  <li>The outputs of the before and after programs were identical on every path.</li>
+</ul>
+
+<h2>What the checker reported</h2>
+<table>
+  <thead><tr><th>Report</th><th>Verdict</th><th>Outcome</th></tr></thead>
+  <tbody>
+    <tr><td>The machine hands a service its connection state while a table still holds it</td>
+      <td>Real. Every piece of an incoming frame copied the pieces before it.</td><td>Fixed</td></tr>
+    <tr><td>The decoder and the packet header start from <code>ByteArray.empty</code></td>
+      <td>Real. That is a shared constant, so the buffer was copied and regrown.</td><td>Fixed</td></tr>
+    <tr><td><code>ByteArray.extract</code> cannot promise a unique result</td>
+      <td>Real. Past the end it returns the shared empty array.</td><td>Fixed</td></tr>
+    <tr><td>A socket's endpoint is read while the socket is held</td>
+      <td>Conservative. In the compiled code nothing is copied there.</td><td>Left as it was</td></tr>
+    <tr><td>A unique value returned inside <code>Except</code> or a tuple</td>
+      <td>A limit of the checker: contracts are not seen through generic containers.</td><td>Worked around with a result type</td></tr>
+    <tr><td>A handler stored in a structure</td>
+      <td>A limit of the checker: closures in data are not followed.</td><td>A run-time-tested claim</td></tr>
+    <tr><td>One test program would not finish compiling</td>
+      <td>A defect in the checker: 2<sup>40</sup> paths through forty branches in a row.</td><td>Fixed in the checker</td></tr>
+  </tbody>
+</table>
+<p>Using it this way also turned up two programs the checker accepted and should not have, both
+since fixed: operations in its trusted table that hand their argument back untouched when an index
+is out of range, and a function stored by way of a hoisted constant.</p>
+
+<h2>The copies that were fixed</h2>
+<table>
+  <thead><tr><th>Path</th><th>Time, before &rarr; after</th><th>Allocations</th><th>Bytes allocated</th></tr></thead>
+  <tbody>
+    <tr><td>64 KiB frame arriving in 17 pieces</td><td>38.3 &rarr; 8.1 µs</td><td>70 &rarr; 41</td><td>1,869 K &rarr; 279 K</td></tr>
+    <tr><td>The same, through the kernel's serving step</td><td>45.2 &rarr; 9.4 µs</td><td>224 &rarr; 195</td><td>1,873 K &rarr; 283 K</td></tr>
+    <tr><td>Packet with a 4 KiB payload</td><td>585 &rarr; 466 ns</td><td>52 &rarr; 47</td><td>9,712 &rarr; 5,338</td></tr>
+    <tr><td>Queue descriptor</td><td>197 &rarr; 129 ns</td><td>24 &rarr; 17</td><td>642 &rarr; 424</td></tr>
+    <tr><td>Vsock header</td><td>380 &rarr; 343 ns</td><td>51 &rarr; 47</td><td>1,370 &rarr; 1,204</td></tr>
+    <tr><td>One small frame per read</td><td>141 &rarr; 137 ns</td><td>12 &rarr; 12</td><td>unchanged</td></tr>
+  </tbody>
+</table>
+<p class="note">Allocations and bytes are per iteration, with start-up subtracted. The large gain is
+on frames that arrive in pieces, where each piece used to copy everything before it. A frame that
+arrives whole was never copied, and does not change.</p>
+
+<h2>What the run-time markers cost</h2>
+<p>Each <code>@*</code> binder leaves one call in the compiled code. Measured on silo-os's minimal
+runtime, with the markers present and with a stand-in that does nothing:</p>
+<table>
+  <thead><tr><th>Path</th><th>Markers absent</th><th>Markers present</th><th>Run-to-run spread</th></tr></thead>
+  <tbody>
+    <tr><td>One 32-byte frame decoded and its reply framed</td><td>135.9 ns</td><td>137.3 ns</td><td>±5%</td></tr>
+    <tr><td>Vsock header (about 23 markers)</td><td>334.9 ns</td><td>343.2 ns</td><td>±4%</td></tr>
+    <tr><td>Packet with a 4 KiB payload</td><td>464.1 ns</td><td>466.3 ns</td><td>±3%</td></tr>
+    <tr><td>Queue descriptor</td><td>126.4 ns</td><td>128.7 ns</td><td>±3%</td></tr>
+  </tbody>
+</table>
+<p class="note">Every difference is inside the spread. The largest is 2.5%, on the header.</p>
+
+<h2>What it cost to build</h2>
+<table>
+  <thead><tr><th>Variant</th><th>Wall time</th><th>CPU time</th></tr></thead>
+  <tbody>
+    <tr><td>Before the checker</td><td>31.1 s (30.7–32.0)</td><td>102 s</td></tr>
+    <tr><td>Final source, checker replaced by a stand-in</td><td>31.2 s (30.6–31.5)</td><td>102 s</td></tr>
+    <tr><td>Checker imported, static check off</td><td>32.1 s (31.9–33.0)</td><td>122 s</td></tr>
+    <tr><td>Checker imported, check on</td><td>32.0 s (31.7–33.0)</td><td>123 s</td></tr>
+  </tbody>
+</table>
+<p class="note">The check itself is not measurable. The cost is importing Lean's compiler into the
+thirty or so modules that use <code>@*</code>: about a second of wall time and 20% more CPU.
+Building the checker itself takes 3.4 s, once.</p>
+
+<h2>What this does not show</h2>
+<ul>
+  <li>Nothing was measured in an enclave. Memory and vsock costs there are different.</li>
+  <li>No secret is under a contract. silo-os holds none; the signer built on it was left untouched.</li>
+  <li>The socket and endpoint types are not under contract. Their functions return pairs, which the
+    checker does not see through.</li>
+  <li>The checker is unproved. On silo-os it sits behind the run-time checks, where a marker that
+    fires stops the machine; it does not replace them.</li>
+</ul>
+
+<footer>
+  Measured 4 December 2026 on silo-os at the commits in
+  <a href="https://github.com/posix4e/silo-os/pull/3">posix4e/silo-os#3</a>.
+</footer>
+
+</main>
+</body>
+</html>
