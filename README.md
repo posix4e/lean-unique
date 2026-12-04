@@ -93,6 +93,21 @@ The compiler keeps `ident`'s parameter borrowed and returns a second reference, 
 release the first. The checker sees that because it reads the reference counting the compiler
 actually emitted.
 
+## Keeping the checker out of the program
+
+The checker is built on Lean's compiler, and a program that imports it should not have to carry
+that. Every file of the checker is a `module` whose code is `meta`: it runs while an importing file
+is compiled and is not initialised when that file's program starts. If the program's own files are
+`module`s too, its binary links nothing from `Lean`. A program made of ordinary (non-`module`)
+files still works, but Lean then initialises everything it imports, the compiler included.
+
+```lean
+module
+public import Unique
+
+public def bump (xs : @* ByteArray) (i : Nat) : @* ByteArray := xs.set! i 0
+```
+
 ## Testing
 
 ```text
@@ -113,6 +128,8 @@ $ scripts/mutate
 - [UniqueTest/Closures.lean](UniqueTest/Closures.lean): functions that capture a unique value.
 - The same drivers again as native code, compared with
   [UniqueTest/native.expected](UniqueTest/native.expected).
+- [UniqueTest/Module.lean](UniqueTest/Module.lean): the checker used from a `module`, and a check
+  that the C compiled from it does not start Lean's compiler.
 
 `scripts/mutate` removes one checker rule at a time and confirms the suite fails.
 

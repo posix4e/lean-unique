@@ -1,5 +1,8 @@
-import Lean.Compiler.LCNF
-import Unique.Syntax
+module
+
+public meta import Lean.Compiler.LCNF
+public import Unique.Syntax
+public meta import Lean.Compiler.LCNF.ToImpureType
 
 /-!
 # Contracts on structure fields
@@ -16,6 +19,8 @@ The checker needs to know, for the `i`-th object slot of a constructor (what `op
 which field that is and whether it is `@*`. The annotation is read from the constructor's type in
 the environment, the slot numbering from the compiler's own layout.
 -/
+
+public meta section
 
 namespace Unique
 open Lean Compiler LCNF

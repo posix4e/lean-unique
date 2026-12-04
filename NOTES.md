@@ -165,6 +165,22 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   callee may have kept its reference. For `Array.set!` it did not. Only one error per variable is
   reported, so this shows up as no extra noise, but it is imprecise.
 
+## The module system (2026-12-04)
+
+- **A plain package drags the compiler into every program that uses it.** A file that imports the
+  checker imports `Lean`, and a non-`module` program initialises everything it imports when it
+  starts, so the whole compiler is linked in. That ruled it out for a unikernel that links only
+  `Init` and `Std`.
+- **`meta` fixes that, and the conversion was mechanical.** Each file became a `module` with
+  `public meta import Lean…` and one `public meta section` around its contents. The syntax, both
+  passes, the option and the environment extension all work unchanged, from `module` and ordinary
+  importers alike. The C for an importing `module` then has a run-time initialiser that reaches
+  only `Init`, and it calls `lean_initialize_runtime_module`, not `lean_initialize`.
+- **One declaration was out of reach until imported by name:** `getCtorLayout`, which is public
+  but in a file `Lean.Compiler.LCNF` does not re-export.
+- **The importing program has to be all `module`s, down to the file with `main`.** One ordinary
+  file in the chain and Lean falls back to initialising every import in full.
+
 ## Compiler churn
 
 - 2026-12-02: the whole suite passes unchanged on 4.37.0-rc1. Written against 4.36.0.

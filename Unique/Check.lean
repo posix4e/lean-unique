@@ -1,8 +1,10 @@
-import Lean.Compiler.LCNF
-import Unique.Instrument
-import Unique.Summary
-import Unique.Prims
-import Unique.Fields
+module
+
+public meta import Lean.Compiler.LCNF
+public import Unique.Instrument
+public import Unique.Summary
+public import Unique.Prims
+public import Unique.Fields
 
 /-!
 # The checker: prove that no marker can fire
@@ -32,6 +34,8 @@ different variables might be the same slot, so both are then treated as shared.
 Branches are followed one path at a time, including through join points (which are not recursive),
 so no merging of states is needed.
 -/
+
+public meta section
 
 namespace Unique
 open Lean Compiler LCNF

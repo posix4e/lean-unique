@@ -5,4 +5,10 @@ set -e
 cd "$(dirname "$0")/.."
 lake build
 .lake/build/bin/unique-test 2>&1 | diff -u UniqueTest/native.expected -
+# A `module` that imports the checker must not need Lean's compiler when it runs.
+c=.lake/build/ir/UniqueTest/Module.c
+grep -q "runtime_initialize_unique_Unique" "$c"
+if grep -n "lean_initialize()\|initialize_Lean" "$c"; then
+  echo "FAIL: $c initialises Lean's compiler at run time"; exit 1
+fi
 echo "ok: static verdicts, interpreted run and native run all agree"

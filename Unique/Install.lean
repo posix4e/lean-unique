@@ -1,11 +1,15 @@
-import Unique.Instrument
-import Unique.Check
+module
+
+public import Unique.Instrument
+public import Unique.Check
 
 /-!
 # Installing the passes
 
 `@[cpass]` adds a pass to the compiler pipeline of every module that imports this one.
 -/
+
+public meta section
 
 namespace Unique
 open Lean Compiler LCNF

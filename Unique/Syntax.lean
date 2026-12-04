@@ -1,4 +1,6 @@
-import Lean
+module
+
+public meta import Lean
 
 /-!
 # `@* T`: a value nobody else holds
@@ -10,6 +12,8 @@ same way as Lean's own `@&`, so the kernel sees the plain type and every existin
 The compiler drops this metadata when it lowers a definition, so the contract is read here, from the
 declaration's type in the environment.
 -/
+
+public meta section
 
 namespace Unique
 open Lean Elab Term

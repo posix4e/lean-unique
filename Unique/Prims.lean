@@ -1,4 +1,6 @@
-import Unique.Summary
+module
+
+public import Unique.Summary
 
 /-!
 # Trusted summaries for operations implemented outside Lean
@@ -13,6 +15,8 @@ Two kinds of entry:
   the only reference. Borrowed arguments are not kept.
 * **reads**: nothing passed by reference is kept, and the result carries no promise.
 -/
+
+public meta section
 
 namespace Unique
 open Lean

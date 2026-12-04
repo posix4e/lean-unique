@@ -1,7 +1,9 @@
-import Unique.Syntax
-import Unique.Instrument
-import Unique.Summary
-import Unique.Prims
-import Unique.Fields
-import Unique.Check
-import Unique.Install
+module
+
+public import Unique.Syntax
+public import Unique.Instrument
+public import Unique.Summary
+public import Unique.Prims
+public import Unique.Fields
+public import Unique.Check
+public import Unique.Install

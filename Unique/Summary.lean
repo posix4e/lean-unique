@@ -1,4 +1,6 @@
-import Lean
+module
+
+public meta import Lean
 
 /-!
 # What a function does to uniqueness, as its callers see it
@@ -8,6 +10,8 @@ whether the result is unique, and which borrowed parameters may come back out. H
 compiler invents (specialised loops, `f._redArg`) have no signature to annotate, so every function
 gets an inferred summary, stored here so later declarations and other modules can use it.
 -/
+
+public meta section
 
 namespace Unique
 open Lean

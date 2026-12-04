@@ -1,5 +1,7 @@
-import Lean.Compiler.LCNF
-import Unique.Syntax
+module
+
+public meta import Lean.Compiler.LCNF
+public import Unique.Syntax
 
 /-!
 # Contracts become markers
@@ -15,6 +17,8 @@ optimisation, each `@*` binder gets a marker that travels with the code:
 It gives the same contract two readings: at run time it prints `shared RC <tag>` when the value has
 more than one reference, and the checker proves statically that it never can.
 -/
+
+public meta section
 
 namespace Unique
 open Lean Compiler LCNF
