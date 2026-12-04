@@ -138,6 +138,10 @@ def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
   <li><strong>One pattern covers <code>map</code>, <code>modify</code> and <code>swapAt</code>.</strong>
     Read the slot, overwrite it with a placeholder, update, store back. Following array slots
     literally was enough; no special knowledge of <code>map</code> was needed.</li>
+  <li><strong>Borrowing was small once uniqueness existed.</strong> Lean's <code>@&amp;</code>
+    already says "lent"; the checker only had to confirm the borrower kept nothing. The subtle case
+    is keeping a <em>part</em>: the value comes back with one reference while one of its elements
+    has two. Earlier versions of this checker missed that, and the lending tests found it.</li>
   <li><strong>A real catch.</strong> <code>swapAt!</code> returns its placeholder as if it were the
     element when the index is out of bounds, and the placeholder is a shared constant. The checker
     rejects code that relies on it.</li>
@@ -154,7 +158,7 @@ def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
     <tr><td>3</td><td>One function serving both shared and unique elements, by inferring what each summary depends on</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>4</td><td>Closures that capture a unique value: accepted when called once, rejected when called twice</td><td><span class="tag next">NEXT</span></td></tr>
     <tr><td>5</td><td>A second, source-level pass so errors name the user's variables and point at expressions; remove markers once proved</td><td><span class="tag next">PLANNED</span></td></tr>
-    <tr><td>6</td><td>A borrow layer on <code>@&amp;</code>: lend a unique value and get it back</td><td><span class="tag next">PLANNED</span></td></tr>
+    <tr><td>6</td><td>Lending with <code>@&amp;</code>: a lent value is still unique afterwards if the borrower kept nothing, not even a part of it</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>7</td><td>Write-up for the Lean FRO, aimed at mid-January 2027, while their design window is open</td><td><span class="tag next">PLANNED</span></td></tr>
   </tbody>
 </table>

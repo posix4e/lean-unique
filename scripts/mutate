@@ -14,6 +14,8 @@
 #                   out by `map` and `modify` is never unique (Elements.lean fails to build)
 #   no aliasing  -> two reads under different index variables are assumed to be different rows
 #                   (an expected error in Elements.lean goes missing)
+#   kept parts ignored -> a field or element handed elsewhere no longer costs its holder anything
+#                   (expected errors in Borrow.lean go missing)
 #   elements assumed -> a fresh result is taken to have unique elements whatever its callee said
 #                   (expected errors in Elements.lean go missing)
 set -e
@@ -46,6 +48,7 @@ mutate "fields ignored" "soleRef o x && (st.heldChild? o).isNone" "soleRef o x"
 mutate "never freed" "if o.total == 0 && o.ext == .none && o.parent.isNone then st.free id else st" "st"
 mutate "slot kept" "if let some cid := a.slots.lookup k then st := st.orphan cid" "pure ()"
 mutate "no aliasing" "!c.holders.isEmpty && c.ext == .none" "false"
+mutate "kept parts ignored" "let some pid := (st.getObj id).parent | return st" "let some pid := (none : Option Nat) | return st"
 mutate "elements assumed" "let elems := elems.bind fun ds => if ds.all args.holds then some (rests ds) else none" "let elems := some (elems.elim #[] rests)"
 
 cp "$backup" "$file"

@@ -37,3 +37,8 @@ def main (args : List String) : IO Unit := do
   step "twoOut" (runTwoOut n)
   step "keepRow" (runKeepRow n)
   step "twoSlots" (runTwoSlots n)
+  step "lend" (runLend n)
+  step "keepPart" (runKeepPart n)
+  step "keepBufVia" (runKeepBufVia n)
+  step "keepBoxed" (runKeepBoxed n)
+  step "localStore" (runLocalStore n)

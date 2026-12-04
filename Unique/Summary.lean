@@ -76,6 +76,10 @@ structure Summary where
   result : Result := .tracked #[] #[] (some #[])
   /-- Borrowed parameters that may end up held somewhere the caller cannot see. -/
   escapes : Array Nat := #[]
+  /-- Parameters some part of which (a field, an element) may end up held where the caller cannot see. -/
+  partEscapes : Array Nat := #[]
+  /-- The same, for array elements: the array is still the caller's own, its elements are not. -/
+  elemEscapes : Array Nat := #[]
   deriving Inhabited, BEq, Repr
 
 abbrev SummaryMap := PHashMap Name Summary

@@ -68,6 +68,8 @@ structure Obj where
   elems : Option (Array Dep) := none
   /-- When `elems` is `none`, why, as a clause: "its elements are …". -/
   elemsWhy : String := ""
+  /-- Set when a reference to some part of this object went somewhere we do not follow. -/
+  partsHeld : Option String := none
   deriving Inhabited
 
 def Obj.held (o : Obj) (x : FVarId) : Nat := (o.holders.lookup x).getD 0
@@ -137,7 +139,8 @@ partial def heldChild? (st : St) (o : Obj) : Option Obj :=
 def soleRef (o : Obj) (x : FVarId) : Bool := o.soleHolder x && o.parent.isNone
 
 /-- As `soleRef`, and none of its fields or elements under a contract is held on the side. -/
-def intact (st : St) (o : Obj) (x : FVarId) : Bool := soleRef o x && (st.heldChild? o).isNone
+def intact (st : St) (o : Obj) (x : FVarId) : Bool :=
+  soleRef o x && (st.heldChild? o).isNone && o.partsHeld.isNone
 
 /-- The runtime's own test: exactly one reference. An in-place update needs no more than this. -/
 def sole (st : St) (x : FVarId) : Bool :=
@@ -154,7 +157,7 @@ def exclusive (st : St) (x : FVarId) : Bool :=
 /-- The conditions under which every element of `x` is held by it alone, if that is known. -/
 def elemsOk (st : St) (x : FVarId) : Option (Array Dep) := do
   let o ← st.obj? x
-  if o.flawed.isEmpty && (st.heldChild? o).isNone then o.elems else none
+  if o.flawed.isEmpty && (st.heldChild? o).isNone && o.partsHeld.isNone then o.elems else none
 
 /-- The object is gone: its fields and slots no longer hold what they held. -/
 partial def free (st : St) (id : Nat) : St :=
@@ -200,6 +203,8 @@ structure Acc where
   requires : Array Requirement := #[]
   result : Option Result := none
   escapes : Array Nat := #[]
+  partEscapes : Array Nat := #[]
+  elemEscapes : Array Nat := #[]
   /-- Keyed by marker and variable, so one mistake is reported once. -/
   errors : Array (String × String) := #[]
   /-- Why some returned value's elements are not known to be unique, if that happened. -/
@@ -218,6 +223,12 @@ private def requireDeps (deps : Array Dep) (tag : String) (via : Bool) : M Unit 
 
 private def addEscape (i : Nat) : M Unit :=
   modify fun acc => { acc with escapes := insertNat acc.escapes i }
+
+private def addPartEscape (i : Nat) : M Unit :=
+  modify fun acc => { acc with partEscapes := insertNat acc.partEscapes i }
+
+private def addElemEscape (i : Nat) : M Unit :=
+  modify fun acc => { acc with elemEscapes := insertNat acc.elemEscapes i }
 
 private def addError (key msg : String) : M Unit :=
   modify fun acc =>
@@ -253,11 +264,13 @@ private def why (st : St) (x : FVarId) : M String := do
     if let some c := st.heldChild? o then
       if let some (y, _) := c.holders.head? then
         return s!"{← nameOf y} still refers to {c.origin}"
+    if let some w := o.partsHeld then return w
     return s!"{← nameOf x} holds no reference of its own"
 
 /-- Why the elements of `x` are not known to be held by it alone. -/
 private def whyElems (st : St) (x : FVarId) : M String := do
   let some o := st.obj? x | return s!"{← nameOf x} is not a value the checker follows"
+  if let some w := o.partsHeld then return w
   if o.elems.isNone then
     return if o.elemsWhy.isEmpty then "nothing says its elements are unique" else o.elemsWhy
   if !o.flawed.isEmpty then return "one of its slots was set to a value that is not unique"
@@ -322,10 +335,30 @@ private def getCallee (f : Name) : M Callee := do
   -- returns, so if it returns plain data, nothing was kept.
   return { summary := { result := .shared }, known := ← returnsPlainData f, owned }
 
+/--
+A reference to object `id` is going somewhere we do not follow. Whatever holds `id` in a field or
+slot, and whatever holds that, no longer has its parts to itself. If the outermost holder is a
+parameter lent to us, our caller needs to know.
+-/
+private partial def taint (st : St) (id : Nat) (w : String) : M St := do
+  let some pid := (st.getObj id).parent | return st
+  let parent := st.getObj pid
+  -- An element kept elsewhere costs an array only what it knew about its elements.
+  let viaSlot := parent.slots.any (·.2 == id)
+  let st := st.modifyId pid fun p =>
+    if viaSlot then { p with elems := none, elemsWhy := w }
+    else { p with partsHeld := p.partsHeld <|> some w }
+  if let .borrowed i := parent.ext then
+    if viaSlot then addElemEscape i else addPartEscape i
+  taint st pid w
+
 /-- One of `a`'s references is handed to `dest`, which may keep it. -/
 private def consume (st : St) (a : FVarId) (dest : String) : M St := do
   let some o := st.obj? a | return st
   if let .borrowed i := o.ext then addEscape i
+  let st ← match st.objOf[a]? with
+    | some id => taint st id s!"part of it was given to {dest}"
+    | none => pure st
   let st := st.dropRef a
   let some o := st.obj? a | return st
   -- Anyone still holding the value now shares it with whatever `dest` did with its reference.
@@ -335,6 +368,9 @@ private def consume (st : St) (a : FVarId) (dest : String) : M St := do
 private def lendEscaping (st : St) (a : FVarId) (f : Name) : M St := do
   let some o := st.obj? a | return st
   if let .borrowed i := o.ext then addEscape i
+  let st ← match st.objOf[a]? with
+    | some id => taint st id s!"part of it was lent to `{f}`, which may keep a reference to it"
+    | none => pure st
   return st.share a s!"it was lent to `{f}`, which may keep a reference to it"
 
 private def marker (st : St) (x : FVarId) (tag : String) (y : FVarId) : M St := do
@@ -430,6 +466,17 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
         st ← consume st a s!"`{f}`"
       else if !callee.known || callee.summary.escapes.contains i then
         st ← lendEscaping st a f
+      else if callee.summary.partEscapes.contains i then
+        if let some id := st.objOf[a]? then
+          let w := s!"`{f}` may still hold part of it"
+          st := st.modifyId id fun o => { o with partsHeld := o.partsHeld <|> some w }
+          st ← taint st id w
+      else if callee.summary.elemEscapes.contains i then
+        if let some id := st.objOf[a]? then
+          let w := s!"`{f}` may still hold one of its elements"
+          st := st.modifyId id fun o => { o with elems := none, elemsWhy := w }
+          if let .borrowed j := (st.getObj id).ext then addElemEscape j
+          st ← taint st id w
   unless isObjType type do return st
   st ← bindResult st x f callee facts
   -- Remember which structure the result is, so its fields can be read against their contracts.
@@ -659,6 +706,8 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
   | _ => return st
 
 private def ret (st : St) (x : FVarId) : M Unit := do
+  -- Returning something still held in a field or slot leaves its holder without it to itself.
+  if let some id := st.objOf[x]? then discard <| taint st id "part of it was returned"
   let elems := st.elemsOk x
   let contribution : Result :=
     match st.obj? x with
@@ -726,7 +775,9 @@ private def analyzeDecl (decl : Decl .impure) (ctx : Ctx) : CompilerM Acc := do
 private def Acc.toSummary (acc : Acc) : Summary :=
   { requires := acc.requires
     result := acc.result.getD (.tracked #[] #[] (some #[]))
-    escapes := acc.escapes }
+    escapes := acc.escapes
+    partEscapes := acc.partEscapes
+    elemEscapes := acc.elemEscapes }
 
 /-- A function with a contract may rely on its parameters only as far as the contract says. -/
 private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract : Contract) :

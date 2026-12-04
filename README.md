@@ -109,6 +109,7 @@ $ scripts/mutate
   conservative.
 - [UniqueTest/Structures.lean](UniqueTest/Structures.lean): both kinds, for structures with `@*` fields.
 - [UniqueTest/Elements.lean](UniqueTest/Elements.lean): both kinds, for arrays with `@*` elements.
+- [UniqueTest/Borrow.lean](UniqueTest/Borrow.lean): lending with `@&`, and borrowers that keep a part.
 - The same drivers again as native code, compared with
   [UniqueTest/native.expected](UniqueTest/native.expected).
 

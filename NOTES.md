@@ -108,6 +108,24 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   on callers. Nothing unsound follows, because summaries carry what is actually true, but it is
   not what a type system would do.
 
+## Lending, and a hole it exposed (2026-12-03)
+
+- **With uniqueness in place, borrowing was small.** Lean's
+  `@&` already says "lent". The checker only had to confirm the borrower kept nothing, and it was
+  already inferring that per function. No lifetimes were needed for borrows that do not outlive
+  the call.
+- **Keeping a part is the case that matters.** `firstOf (xss : @& Array (Array Nat)) := xss[0]!`
+  hands back a row of an array it was only lent. The array returns with one reference, so every
+  check on the array passes, and the row has two. The first three commits of this repo accepted
+  such programs and their markers fired: a soundness hole, found by writing the lending tests, not
+  by the existing suite. The same hole existed with no call at all (`some xss[0]!`).
+- **The fix:** when a reference to something held in a field or slot goes anywhere the checker does
+  not follow (returned, stored, passed on), its holder is marked, and the mark travels to callers
+  through the summary. For an array this costs only what was known about its elements; for a
+  structure it costs uniqueness, since a `@*` field is part of that.
+- **Lesson for a real design:** agreement between static verdicts and run-time markers is only as
+  good as the examples. Each new feature needed its own adversarial cases.
+
 ## Design choices made here, and what they cost
 
 - **Markers are real calls** to `dbgTraceIfShared`. Benefit: the contract has a run-time reading, so
@@ -136,4 +154,5 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 ## Not done yet
 
 Element contracts deeper than one level or on other containers; closures; an
-early, source-level pass for better messages; a borrow layer on `@&`; stripping proved markers.
+early, source-level pass for better messages; borrows that outlive a call (lifetimes); stripping
+proved markers.

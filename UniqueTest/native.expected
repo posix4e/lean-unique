@@ -46,3 +46,12 @@ shared RC uniq:bump/xs
 keepRow 4
 shared RC uniq:bump/xs
 twoSlots 4
+lend 5
+shared RC uniq:bump/xs
+keepPart 4
+shared RC uniq:bump/xs
+keepBufVia 1
+shared RC uniq:bump/xs
+keepBoxed 2
+shared RC uniq:bump/xs
+localStore 2
