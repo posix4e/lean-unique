@@ -10,3 +10,5 @@ import UniqueTest.Paths
 import UniqueTest.Stored
 import UniqueTest.Claims
 import UniqueTest.Module
+import UniqueTest.Positions
+import UniqueTest.Strip

@@ -144,6 +144,26 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   closure needs anything unique), partial application of a closure, closures stored in data and
   called later.
 
+## Placing errors, and stripping markers (2026-12-04)
+
+- **Positions can be recovered without the compiler's help.** The checker has no positions, but it
+  has names: the function whose contract broke, the user's variable, the binder that should have
+  been marked. A linter runs after each command with the source and what every piece of it
+  elaborated to. It finds the call of that function with that variable, or the binder, and shows
+  the checker's message there (`UniqueTest/Positions.lean`). There is still one checker; this only
+  decides where its message appears. It works through loops too, where the compiled code is a
+  specialised helper and the user's call is all the source has.
+- **What it cost to get right:** a linter cannot change the environment, and compilation can
+  finish after the linter has looked. So findings stay where the checker left them and each
+  command shows the ones whose declaration lies inside it.
+- **It is a lookup, not a proof.** Two calls of the same function with the same variable get the
+  first. A finding about a compiler temporary has no name to look up and falls back to the
+  declaration. Positions on LCNF let-bindings would make all of this unnecessary.
+- **Markers can be removed once proved** (`set_option unique.strip true`): the marker takes one
+  reference and hands the same one back, so removing it changes nothing else. A rejected function
+  keeps its markers, and claims are never removed. Off by default, because an unproved checker
+  wants its run-time second line (`UniqueTest/Strip.lean` shows what goes quiet).
+
 ## Design choices made here, and what they cost
 
 - **Markers are real calls** to `dbgTraceIfShared`. Benefit: the contract has a run-time reading, so
@@ -249,5 +269,4 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 ## Not done yet
 
 Element contracts deeper than one level or on other containers; an
-early, source-level pass for better messages; borrows that outlive a call (lifetimes); stripping
-proved markers.
+borrows that outlive a call (lifetimes); contracts through generic containers.

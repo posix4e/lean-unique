@@ -168,7 +168,7 @@ hosted build. <a href="silo-os.html">The full tables</a>.</p>
     <tr><td>2</td><td>Structures with <code>@*</code> fields; arrays with <code>@*</code> elements</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>3</td><td>One function serving both shared and unique elements, by inferring what each summary depends on</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>4</td><td>Closures that capture a unique value: accepted when called once, rejected when called twice</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>5</td><td>A second, source-level pass so errors name the user's variables and point at expressions; remove markers once proved</td><td><span class="tag next">NEXT</span></td></tr>
+    <tr><td>5</td><td>A second, source-level pass that places each error on the expression it is about; an option to remove markers once proved</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>6</td><td>Lending with <code>@&amp;</code>: a lent value is still unique afterwards if the borrower kept nothing, not even a part of it</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>7</td><td>Write-up for the Lean FRO, aimed at mid-January 2027, while their design window is open</td><td><span class="tag next">PLANNED</span></td></tr>
   </tbody>
@@ -181,8 +181,11 @@ hosted build. <a href="silo-os.html">The full tables</a>.</p>
     where it would update in place.</li>
   <li>A closure that needs something unique can be passed to a function that calls it once. It
     cannot be stored, partially applied, or passed to a library function.</li>
-  <li>Markers stay in the compiled code: one runtime call per <code>@*</code> binder.</li>
-  <li>Errors point at the declaration, not the expression.</li>
+  <li>Markers stay in the compiled code by default, one runtime call per <code>@*</code> binder.
+    <code>set_option unique.strip true</code> removes them from functions the checker accepted,
+    and with them the run-time second line of defence.</li>
+  <li>Errors are placed by looking up names in the source. When the checker's finding is about a
+    compiler temporary, the error falls back to the declaration.</li>
   <li>It is pinned to Lean 4.36.0 and built on compiler internals that change between releases.</li>
   <li>Nothing here is proved sound. The evidence is that static verdicts and run-time behaviour
     agree on every example in the suite. Three soundness holes have been found and fixed so far,

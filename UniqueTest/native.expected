@@ -85,3 +85,8 @@ trueClaim 3
 shared RC claim:a slot's state
 shared RC uniq:bump/xs
 falseClaim 6
+shared RC uniq:kept/xs
+kept 6
+stripped 6
+shared RC uniq:strippedBad/result
+strippedBad 6

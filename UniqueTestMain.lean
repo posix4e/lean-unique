@@ -58,3 +58,6 @@ def main (args : List String) : IO Unit := do
   step "tableImported" (runTableImported n)
   step "trueClaim" (runTrueClaim n)
   step "falseClaim" (runFalseClaim n)
+  step "kept" (runKept n)
+  step "stripped" (runStripped n)
+  step "strippedBad" (runStrippedBad n)

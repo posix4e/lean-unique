@@ -169,8 +169,12 @@ $ scripts/mutate
   as a `Nat`, are known not to keep what they are lent.)
 - A closure that needs something unique can be passed to a function that calls it once. It cannot
   be stored, partially applied, or passed to a library function.
-- Markers stay in the compiled code: one runtime call per `@*` binder.
-- Errors point at the declaration, not the expression, and can name a compiler temporary.
+- Markers stay in the compiled code by default: one runtime call per `@*` binder.
+  `set_option unique.strip true` removes them from functions the checker accepted, and with them
+  the run-time second line of defence. Claims are never removed.
+- Errors are placed on the call or binder they are about by looking names up in the source
+  ([Unique/Locate.lean](Unique/Locate.lean)). When a finding is about a compiler temporary, the
+  error falls back to the declaration.
 - Two textually identical allocations are one value, because the compiler merges them. The checker
   reports the truth about the compiled code, which can surprise.
 - Pinned to Lean 4.36.0 and built on compiler internals that change between releases.

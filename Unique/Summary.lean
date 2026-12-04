@@ -104,6 +104,46 @@ structure Summary where
   constClosure : Option (Name × Nat) := none
   deriving Inhabited, BEq, Repr
 
+/-- `unique.locate`: place each error on the expression it is about, not on the declaration. -/
+register_option unique.locate : Bool := {
+  defValue := true
+  descr := "report uniqueness errors at the offending expression"
+}
+
+/-- `unique.strip`: remove a contract's run-time marker from a function the checker accepted. -/
+register_option unique.strip : Bool := {
+  defValue := false
+  descr := "remove proved `@*` markers from compiled code (claims are kept)"
+}
+
+/--
+An error from the checker, with what is needed to find it in the source. The checker runs on
+compiled code, which has no positions; these are the names it does have.
+-/
+structure Finding where
+  /-- The compiled declaration the finding is about; with `msg`, what tells findings apart. -/
+  decl : Name := .anonymous
+  msg : String
+  /-- The function whose contract is at stake, when the error is at a call of it. -/
+  callee? : Option String := none
+  /-- The user's variable the error is about. -/
+  var? : Option String := none
+  /-- A binder of the declaration itself that should have been marked. -/
+  binder? : Option String := none
+  deriving Inhabited, Repr
+
+/-- Findings waiting to be placed and reported once the command's source information is at hand. -/
+initialize pendingExt : EnvExtension (Array Finding) ←
+  registerEnvExtension (mkInitial := pure #[]) (asyncMode := .sync)
+    (replay? := some fun oldState newState _ otherState =>
+      otherState ++ newState.extract oldState.size newState.size)
+
+/--
+Findings shown without a command of their own to belong to (see `Locate`), so that they are shown
+once. A linter cannot change the environment, hence a reference.
+-/
+initialize strayRef : IO.Ref (Array (Name × String)) ← IO.mkRef #[]
+
 abbrev SummaryMap := PHashMap Name Summary
 
 /-- Summaries by declaration name. Compilation is asynchronous, hence `.sync` and the replay. -/

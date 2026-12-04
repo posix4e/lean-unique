@@ -271,7 +271,7 @@ structure Acc where
   /-- For each `return` seen, the function-valued parameter whose call produced the value, if any. -/
   retCalls : Array (Option Nat) := #[]
   /-- Keyed by marker and variable, so one mistake is reported once. -/
-  errors : Array (String × String) := #[]
+  errors : Array (String × Finding) := #[]
   /-- Why some returned value's elements are not known to be unique, if that happened. -/
   elemsWhy : Option String := none
   /-- Join points already followed, with the state they were entered in (`St.canon`). -/
@@ -311,9 +311,28 @@ private def addFnUse (u : FnUse) : M Unit :=
     | some k => { acc with fnUses := acc.fnUses.set! k { param := u.param, once := false } }
     | none => { acc with fnUses := (acc.fnUses.push u).qsort (·.param < ·.param) }
 
-private def addError (key msg : String) : M Unit :=
+private def addError (key msg : String) (callee? var? : Option String := none) : M Unit :=
   modify fun acc =>
-    if acc.errors.any (·.1 == key) then acc else { acc with errors := acc.errors.push (key, msg) }
+    if acc.errors.any (·.1 == key) then acc
+    else { acc with errors := acc.errors.push (key, { msg, callee?, var? }) }
+
+/-- The function a marker's tag belongs to, when the tag is a parameter's and so marks a call. -/
+private def calleeOf (tag : String) : Option String :=
+  match tag.splitOn "/" with
+  | [_, "result"] => none
+  | [owner, _] => some owner
+  | _ => none
+
+/-- A variable's name as the user wrote it, if the user wrote it. -/
+private def userName? (x : FVarId) : M (Option String) := do
+  let name := toString (← getBinderName x)
+  return if name.startsWith "_" then none else some name
+
+/-- Report a finding: straight away, or held until the source is at hand to place it (`Locate`). -/
+private def report (decl : Name) (f : Finding) : CoreM Unit := do
+  if unique.locate.get (← getOptions) then
+    modifyEnv (pendingExt.modifyState · (·.push { f with decl }))
+  else logError f.msg
 
 /-- How a variable is named in a message. Compiler temporaries are not the user's words. -/
 private def nameOf (x : FVarId) : M String := do
@@ -509,7 +528,7 @@ private def marker (st : St) (x : FVarId) (tag : String) (y : FVarId) : M St := 
     requireDeps (st.depsOf y) tag ((st.obj? y).any (!·.origin.isEmpty))
     return st.moveRef y x
   else
-    addError s!"{tag} {← nameOf y}" s!"{describeTag tag}, but {← why st y}"
+    addError s!"{tag} {← nameOf y}" s!"{describeTag tag}, but {← why st y}" (calleeOf tag) (← userName? y)
     -- Carry on as if it held, so one mistake is reported once.
     return (st.dropRef y).newObj x { holders := [(x, 1)] }
 
@@ -603,7 +622,7 @@ private def applyClosure (st : St) (k : FVarId) (fn : Name) (caps : Array (Optio
         else match ext r.param with
           | some a => why st a
           | none => pure s!"the function is called{via} with a value that is not known to be unique"
-      addError s!"{r.tag} {fn}" s!"{describeTag r.tag}, but {reason}"
+      addError s!"{r.tag} {fn}" s!"{describeTag r.tag}, but {reason}" (calleeOf r.tag)
   -- The closure is used up. If it was the only reference, what it captured went into the call;
   -- otherwise the captured values are now held twice.
   let mut st := st.dropRef k
@@ -651,11 +670,14 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
       else if r.elems then
         addError s!"{r.tag} elements {← nameOf a}"
           s!"{describeTag r.tag}, which here is an element of {← nameOf a}, but {← whyElems st a}"
+          (calleeOf r.tag) (← userName? a)
       else if r.via then
         addError s!"{r.tag} {← nameOf a}"
           s!"{describeTag r.tag}, which here comes out of {← nameOf a}, but {← why st a}"
+          (calleeOf r.tag) (← userName? a)
       else
         addError s!"{r.tag} {← nameOf a}" s!"{describeTag r.tag}, but {← why st a}"
+          (calleeOf r.tag) (← userName? a)
   let mut st := st
   -- Set when `f` returns what a closure we passed it returned.
   let mut viaClosure : Option (Name × Callee × ArgFacts) := none
@@ -1059,7 +1081,8 @@ private def Acc.toSummary (acc : Acc) : Summary :=
 
 /-- A function with a contract may rely on its parameters only as far as the contract says. -/
 private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract : Contract) :
-    CompilerM Unit := do
+    CompilerM Bool := do
+  let mut ok := true
   let label (i : Nat) : String :=
     match contract.params[i]? with
     | some (binder, _) => binderLabel binder i
@@ -1069,22 +1092,31 @@ private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract
     else (contract.params[dep.param]?.map (·.2)).getD false
   for r in s.requires do
     unless declared r.dep do
+      ok := false
       if r.elems then
-        logError s!"{describeTag r.tag}, and here that is an element of `{label r.param}`, whose elements are not marked `@*`"
+        report d.name { binder? := label r.param, msg := s!"{describeTag r.tag}, and here that is an element of `{label r.param}`, whose elements are not marked `@*`" }
       else
-        logError s!"{describeTag r.tag}, and here that depends on `{label r.param}`, which is not marked `@*`"
+        report d.name { binder? := label r.param, msg := s!"{describeTag r.tag}, and here that depends on `{label r.param}`, which is not marked `@*`" }
   if contract.resultElems then
     let promise := s!"`{d.name}` promises a result whose elements are unique"
     match s.result with
     | .tracked _ _ (some deps) =>
       for dep in deps do
         unless declared dep do
+          ok := false
           let what := if dep.elems then s!"the elements of `{label dep.param}`, which are" else s!"`{label dep.param}`, which is"
-          logError s!"{promise}, and here that depends on {what} not marked `@*`"
-    | _ => logError s!"{promise}, but {acc.elemsWhy.getD "nothing says they are"}"
+          report d.name { binder? := label dep.param, msg := s!"{promise}, and here that depends on {what} not marked `@*`" }
+    | _ =>
+      ok := false
+      report d.name { msg := s!"{promise}, but {acc.elemsWhy.getD "nothing says they are"}" }
+  return ok
 
-/-- Check one batch: iterate the batch's summaries to a fixed point, then report and store. -/
-def checkBatch (decls : Array (Decl .impure)) : CompilerM Unit := do
+/--
+Check one batch: iterate the batch's summaries to a fixed point, then report and store. Returns
+the declarations with nothing to report, whose markers are therefore proved.
+-/
+def checkBatch (decls : Array (Decl .impure)) : CompilerM (Array Name) := do
+  let mut proved : Array Name := #[]
   let mut locals : NameMap Summary := {}
   for d in decls do locals := locals.insert d.name {}
   let mut accs : Array Acc := #[]
@@ -1106,14 +1138,60 @@ def checkBatch (decls : Array (Decl .impure)) : CompilerM Unit := do
       else pure none
     let s := { acc.toSummary with constClosure }
     saveSummary d.name s
-    for (_, e) in acc.errors do logError e
-    if let some contract ← getContract? d.name then checkContract d s acc contract
+    for (_, f) in acc.errors do report d.name f
+    let kept ← match ← getContract? d.name with
+      | some contract => checkContract d s acc contract
+      | none => pure true
+    if acc.errors.isEmpty && kept then proved := proved.push d.name
+  return proved
+
+/-- The string a marker was given, read back from the code: a literal, or a hoisted constant. -/
+private def markerString? (batch : Array (Decl .impure))
+    (vals : Std.HashMap FVarId (LetValue .impure)) (t : FVarId) : CoreM (Option String) := do
+  match vals[t]? with
+  | some (.lit (.str s)) => return some s
+  | some (.fap c #[]) =>
+    match batch.find? (·.name == c) with
+    | some d => return literalOf? d
+    | none => return (← getLocalImpureDecl? c).bind literalOf?
+  | _ => return none
+
+/--
+Remove the contract markers from code the checker accepted: `let x := dbgTraceIfShared tag y; k`
+becomes `k` with `y` for `x`. A marker takes one reference and hands the same one back, so nothing
+else changes. Claims stay: they are the places the checker did not prove.
+-/
+private partial def strip (batch : Array (Decl .impure))
+    (vals : Std.HashMap FVarId (LetValue .impure)) (code : Code .impure) :
+    CompilerM (Code .impure) := do
+  match code with
+  | .let d k =>
+    let vals := vals.insert d.fvarId d.value
+    if let .fap ``dbgTraceIfShared #[_, .fvar t, .fvar y] := d.value then
+      if ((← markerString? batch vals t).bind markerTag?).isSome then
+        eraseLetDecl d
+        let k ← mapFVarM (fun z => pure (if z == d.fvarId then y else z)) k
+        return ← strip batch vals k
+    return code.updateCont! (← strip batch vals k)
+  | .jp d k =>
+    let d ← d.updateValue (← strip batch vals d.value)
+    return code.updateFun! d (← strip batch vals k)
+  | .cases c =>
+    return code.updateAlts! (← c.alts.mapM fun alt => return alt.updateCode (← strip batch vals alt.getCode))
+  | .inc (k := k) .. | .dec (k := k) .. | .del (k := k) .. | .oset (k := k) .. | .uset (k := k) ..
+  | .sset (k := k) .. | .setTag (k := k) .. => return code.updateCont! (← strip batch vals k)
+  | .return .. | .jmp .. | .unreach .. => return code
 
 def checkPass : Pass where
   name := `uniqueCheck
   phase := .impure
   run decls := do
-    if unique.check.get (← getOptions) then checkBatch decls
-    return decls
+    unless unique.check.get (← getOptions) do return decls
+    let proved ← checkBatch decls
+    unless unique.strip.get (← getOptions) do return decls
+    decls.mapM fun d => do
+      match d.value with
+      | .code body => if proved.contains d.name then return { d with value := .code (← strip decls {} body) } else return d
+      | _ => return d
 
 end Unique
