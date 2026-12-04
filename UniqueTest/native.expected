@@ -75,3 +75,9 @@ manyBranches 6
 shared RC uniq:bump/xs
 shared RC uniq:bump/xs
 spare 6
+shared RC uniq:bumpBy/xs
+table 8
+shared RC uniq:bumpWith/xs
+tableHeld 8
+shared RC uniq:bumpWith/xs
+tableImported 8

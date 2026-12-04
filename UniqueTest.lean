@@ -7,4 +7,5 @@ import UniqueTest.Borrow
 import UniqueTest.Closures
 import UniqueTest.Prims
 import UniqueTest.Paths
+import UniqueTest.Stored
 import UniqueTest.Module

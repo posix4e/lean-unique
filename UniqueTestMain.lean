@@ -53,3 +53,6 @@ def main (args : List String) : IO Unit := do
   step "prims" (runPrims n)
   step "manyBranches" (runManyBranches n)
   step "spare" (runSpare n)
+  step "table" (runTable n)
+  step "tableHeld" (runTableHeld n)
+  step "tableImported" (runTableImported n)

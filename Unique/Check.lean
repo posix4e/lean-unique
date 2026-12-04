@@ -416,6 +416,43 @@ private def getCallee (f : Name) : M Callee := do
   -- returns, so if it returns plain data, nothing was kept.
   return { summary := { result := .shared }, known := ← returnsPlainData f, owned }
 
+/-- What a parameterless definition's code returns, if it is one let-bound value. -/
+private partial def returnedValue? (code : Code .impure)
+    (vals : List (FVarId × LetValue .impure) := []) : Option (LetValue .impure) :=
+  match code with
+  | .let d k => returnedValue? k ((d.fvarId, d.value) :: vals)
+  | .inc _ _ _ _ k _ => returnedValue? k vals
+  | .dec _ _ _ _ _ k _ => returnedValue? k vals
+  | .return x => vals.lookup x
+  | _ => none
+
+/-- `some (fn, n)` if this code returns `fn` with `n` arguments supplied, or a constant that does. -/
+private def closureOfCode? (code : Code .impure) : Option (Sum (Name × Nat) Name) :=
+  match returnedValue? code with
+  | some (.pap fn args) => some (.inl (fn, args.size))
+  | some (.fap c #[]) => some (.inr c)
+  | _ => none
+
+/--
+The function a constant is, if it is one. A closed expression such as `f c₁ c₂` with constants for
+arguments becomes a constant holding a closure, sometimes behind another constant that only names
+it. In this module the code says so; for a constant from another module, its summary does.
+-/
+private partial def constClosure? (f : Name) (fuel : Nat := 8) : M (Option (Name × Nat)) := do
+  if fuel == 0 then return none
+  let decl? ← match (← read).batch.find? (·.name == f) with
+    | some d => pure (some d)
+    | none => getLocalImpureDecl? f
+  match decl? with
+  | some d =>
+    unless d.params.isEmpty do return none
+    let .code body := d.value | return none
+    match closureOfCode? body with
+    | some (.inl r) => return some r
+    | some (.inr c) => constClosure? c (fuel - 1)
+    | none => return none
+  | none => return (findSummary? (← getEnv) f).bind (·.constClosure)
+
 /--
 A reference to object `id` is going somewhere we do not follow. Whatever holds `id` in a field or
 slot, and whatever holds that, no longer has its parts to itself. If the outermost holder is a
@@ -846,13 +883,9 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
       -- The compiler hoists literals and other closed expressions into `_closed_N` constants.
       let what := if (toString f).contains "._closed_" then "this value" else s!"`{f}`"
       let w := s!"{what} is a constant, created once and shared by every use"
-      -- A function that captures nothing is hoisted into a constant closure.
-      let decl? ← match (← read).batch.find? (·.name == f) with
-        | some d => pure (some d)
-        | none => getLocalImpureDecl? f
-      let closure? := match decl?.map (·.value) with
-        | some (.code (.let { value := .pap fn #[], .. } (.return _))) => some (fn, #[])
-        | _ => none
+      -- A function whose captured values are all constants is hoisted into a constant closure.
+      -- What it captured is shared, so nothing is recorded as held by it.
+      let closure? := (← constClosure? f).map fun (fn, held) => (fn, Array.replicate held none)
       return if tracked then st.newObj x { ext := .shared w, closure? } else st
     if let some ep := elemPrims[f]? then
       if let some st ← elemOp st x tracked ep args then return st
@@ -1060,7 +1093,10 @@ def checkBatch (decls : Array (Decl .impure)) : CompilerM Unit := do
         changed := true
     unless changed do break
   for d in decls, acc in accs do
-    let s := acc.toSummary
+    let constClosure ← if d.params.isEmpty then
+        (constClosure? d.name).run { batch := decls, locals } |>.run' {}
+      else pure none
+    let s := { acc.toSummary with constClosure }
     saveSummary d.name s
     for (_, e) in acc.errors do logError e
     if let some contract ← getContract? d.name then checkContract d s acc contract

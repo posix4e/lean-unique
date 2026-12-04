@@ -132,6 +132,8 @@ $ scripts/mutate
   where an update hands its argument back untouched.
 - [UniqueTest/Paths.lean](UniqueTest/Paths.lean): forty branches in a row, and two paths that must
   not be taken for one.
+- [UniqueTest/Stored.lean](UniqueTest/Stored.lean): functions with a contract put into a structure,
+  directly and by way of a constant.
 - [UniqueTest/Module.lean](UniqueTest/Module.lean): the checker used from a `module`, and a check
   that the C compiled from it does not start Lean's compiler.
 

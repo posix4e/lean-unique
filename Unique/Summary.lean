@@ -99,6 +99,9 @@ structure Summary where
   fnUses : Array FnUse := #[]
   /-- The result is exactly what calling this function-valued parameter returned. -/
   resultOfCall : Option Nat := none
+  /-- For a definition with no parameters whose value is a function: the function it was built
+  from and how many arguments it already holds. Its callers' obligations are that function's. -/
+  constClosure : Option (Name × Nat) := none
   deriving Inhabited, BEq, Repr
 
 abbrev SummaryMap := PHashMap Name Summary

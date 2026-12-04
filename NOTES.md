@@ -186,6 +186,19 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 - **Lesson:** the table is where the checker meets code it cannot read, and each entry needs its
   out-of-range and panic paths written down, not only the common one.
 
+## A third hole: functions inside constants (2026-12-04)
+
+- **A closure whose captured values are all constants is itself hoisted into a constant**, and
+  the checker took constants for plain shared data unless their code was exactly "this function,
+  nothing captured". `{ run := bumpWith #[1, 2], tag := 1 }` put a function that needs a unique
+  argument into a structure, where no call of it is followed, and its marker fired
+  (`tableHeld`). Found in a unikernel's service table, whose handler captured an empty byte array.
+- **The same value from another module had no code to read at all**, so a summary now records, for
+  a parameterless definition, which function it is and how many arguments it holds
+  (`tableImported`).
+- **Lesson:** closed-term extraction moves code into declarations the user never wrote. Every rule
+  keyed on "what is this value" has to look through them.
+
 ## Paths (2026-12-04)
 
 - **Path by path is exponential on ordinary code.** A test program's `main` with forty `unless …
