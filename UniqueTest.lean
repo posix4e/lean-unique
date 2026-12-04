@@ -12,3 +12,4 @@ import UniqueTest.Claims
 import UniqueTest.Module
 import UniqueTest.Positions
 import UniqueTest.Strip
+import UniqueTest.RustBugs
