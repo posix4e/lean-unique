@@ -60,6 +60,9 @@ def peekThenPush (xs : @* Array Nat) : @* Array Nat := let n := peek xs 0; xs.pu
 /-- An allocation that depends on a run-time value is fresh on every call. -/
 def fresh8 (n : Nat) : @* Array Nat := (Array.mkEmpty 8).push n
 
+/-- Converting a list builds a new array every time. -/
+def ofList (xs : List Nat) : @* Array Nat := xs.toArray
+
 /-- Runs everything above on fresh arrays, feeding each result to another contract. -/
 @[noinline] def runAll (n : Nat) : Nat :=
   -- Every array has a different size: identical `mk n` calls would be merged into one value.

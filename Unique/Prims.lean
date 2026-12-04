@@ -41,6 +41,9 @@ def primTable : Std.HashMap Name Summary := Std.HashMap.ofList [
   (``Array.mkEmpty, fresh),
   (``Array.emptyWithCapacity, fresh),
   (``Array.replicate, fresh),
+  -- `lean_array_mk` and `lean_byte_array_mk` build a new array from a list on every call.
+  (``Array.mk, fresh),
+  (``ByteArray.mk, fresh),
   (``Array.push, fresh),
   (``Array.pop, fresh),
   (``Array.set!, same 1),
