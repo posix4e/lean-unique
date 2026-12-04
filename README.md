@@ -142,3 +142,7 @@ $ scripts/mutate
   [mhuisi/Uniq](https://github.com/mhuisi/Uniq): the type theory this follows in spirit, checked
   there against a model of the compiler's intermediate language.
 - Clean's uniqueness types.
+
+## Licence
+
+Apache 2.0, the same as Lean. See [LICENSE](LICENSE).
