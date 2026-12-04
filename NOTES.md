@@ -268,5 +268,5 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 
 ## Not done yet
 
-Element contracts deeper than one level or on other containers; an
-borrows that outlive a call (lifetimes); contracts through generic containers.
+Element contracts deeper than one level or on other containers; borrows that outlive a call
+(lifetimes); contracts through generic containers.
