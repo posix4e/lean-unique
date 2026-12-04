@@ -155,8 +155,9 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   through functions with no contract and surface at the first caller that cannot meet them, or at
   the first function that has a contract and does not mark the parameter. Open question: should a
   user-written function that needs a unique argument be made to say so?
-- **Path by path.** Branches and join points are followed separately instead of merging states.
-  Simple and precise; exponential in the worst case.
+- **Path by path.** Branches are followed separately; a join point is followed once for each
+  distinct state it is entered in. Precise; exponential only when many joins in a row are each
+  entered in different states.
 
 ## Conservative rejections (the checker says no, nothing fires)
 
@@ -184,6 +185,20 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   looks for anything that can turn out to be a constant.
 - **Lesson:** the table is where the checker meets code it cannot read, and each entry needs its
   out-of-range and panic paths written down, not only the common one.
+
+## Paths (2026-12-04)
+
+- **Path by path is exponential on ordinary code.** A test program's `main` with forty `unless …
+  do` in a row took a minute and then hit the compiler's heartbeat limit: 2^40 paths through the
+  join points. Nothing about uniqueness was at stake in it; it only imported a file that used `@*`.
+- **Fix: follow a join point once per state.** At a jump, the state is written out in a form that
+  depends only on what the code after the join can name (the variables in scope where the join was
+  declared, and its parameters) and on what they reach. A join already entered in that state is
+  not entered again. `manyBranches` now checks in milliseconds. Two paths that differ in something
+  later code can see are still followed separately (`spareWhenBig`, `spareWhenSmall`), and a
+  budget of 200,000 jumps turns anything still exponential into an error instead of a hang.
+- **For a real design:** this is where merging states at joins, or a type system that never
+  enumerates paths, earns its keep.
 
 ## The module system (2026-12-04)
 

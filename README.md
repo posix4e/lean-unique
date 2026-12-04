@@ -130,6 +130,8 @@ $ scripts/mutate
   [UniqueTest/native.expected](UniqueTest/native.expected).
 - [UniqueTest/Prims.lean](UniqueTest/Prims.lean): the trusted table against the runtime, on the paths
   where an update hands its argument back untouched.
+- [UniqueTest/Paths.lean](UniqueTest/Paths.lean): forty branches in a row, and two paths that must
+  not be taken for one.
 - [UniqueTest/Module.lean](UniqueTest/Module.lean): the checker used from a `module`, and a check
   that the C compiled from it does not start Lean's compiler.
 

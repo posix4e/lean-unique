@@ -102,6 +102,8 @@ structure St where
   objs : Std.HashMap Nat Obj := {}
   next : Nat := 0
   jps : Std.HashMap FVarId (FunDecl .impure) := {}
+  /-- For each join point, the variables that were in scope where it was declared. -/
+  jpScope : Std.HashMap FVarId (Array FVarId) := {}
   /-- Let-bound values seen so far, to read a marker's tag back. -/
   vals : Std.HashMap FVarId (LetValue .impure) := {}
   deriving Inhabited
@@ -201,6 +203,52 @@ def share (st : St) (x : FVarId) (why : String) : St :=
 
 def depsOf (st : St) (x : FVarId) : Array Dep := (st.obj? x).map (·.deps) |>.getD #[]
 
+/--
+Everything about the state that code using only `roots` can come to depend on, written out so that
+two states with the same text behave the same from here on. Objects are numbered in the order they
+are reached from `roots` (through fields, slots and parents), so the numbers a path happened to
+hand out do not matter, and neither do objects nothing in `roots` can reach. Every field of every
+reached object is in the text; a variable outside `roots` that still holds a reference is in it
+by name, so two paths that differ there are simply not recognised as the same.
+-/
+def canon (st : St) (roots : Array FVarId) : String := Id.run do
+  let mut number : Std.HashMap Nat Nat := {}
+  let mut order : Array Nat := #[]
+  let mut out := ""
+  for r in roots do
+    match st.objOf[r]? with
+    | none => out := out ++ "-;"
+    | some id =>
+      if !number.contains id then
+        number := number.insert id order.size
+        order := order.push id
+      out := out ++ s!"{number[id]!};"
+  let sortNames (xs : List (String × Nat)) := (xs.toArray.qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)).toList
+  let mut i := 0
+  while i < order.size do
+    let o := st.getObj order[i]!
+    i := i + 1
+    -- Number whatever this object points at before writing it.
+    let mut refs : Array Nat := #[]
+    for id in o.parent.toList ++ o.fields.map (·.2) ++ o.slots.map (·.2) ++
+        (o.closure?.map fun c => c.2.toList.filterMap id).getD [] do
+      if !number.contains id then
+        number := number.insert id order.size
+        order := order.push id
+      refs := refs.push id
+    let n (id : Nat) : Nat := number[id]?.getD 0
+    let ext := match o.ext with
+      | .none => "n"
+      | .borrowed p => s!"b{p}"
+      | .shared w => s!"s{w}"
+    let holders := sortNames (o.holders.map fun (x, k) => (toString x.name, k))
+    let fields := (o.fields.toArray.qsort fun a b => a.1 < b.1).toList.map fun (slot, id) => (slot, n id)
+    let slots := sortNames (o.slots.map fun (x, id) => (toString x.name, n id))
+    let flawed := (o.flawed.map (toString ·.name)).toArray.qsort (· < ·)
+    let closure := o.closure?.map fun (f, caps) => (f, caps.map fun (c : Option Nat) => c.map n)
+    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}"
+  return out
+
 end St
 
 structure Ctx where
@@ -225,6 +273,15 @@ structure Acc where
   errors : Array (String × String) := #[]
   /-- Why some returned value's elements are not known to be unique, if that happened. -/
   elemsWhy : Option String := none
+  /-- Join points already followed, with the state they were entered in (`St.canon`). -/
+  seen : Std.HashSet String := {}
+  /-- Jumps followed so far, to stop with a message instead of running for ever. -/
+  jumps : Nat := 0
+
+/-- How many jumps to a join point one function's analysis may follow. Paths that arrive at a join
+point in a state already seen there are not followed again, so this is reached only by code whose
+branches leave different things held at each of many joins in a row. -/
+def maxJumps : Nat := 200000
 
 abbrev M := ReaderT Ctx <| StateRefT Acc CompilerM
 
@@ -891,7 +948,10 @@ private def ret (st : St) (x : FVarId) : M Unit := do
 private partial def go (st : St) (code : Code .impure) : M Unit := do
   match code with
   | .let d k => go (← letDecl st d) k
-  | .jp d k => go { st with jps := st.jps.insert d.fvarId d } k
+  | .jp d k =>
+    let scope := st.objOf.fold (init := #[]) fun acc x _ => acc.push x
+    let scope := scope.qsort fun a b => a.name.quickLt b.name
+    go { st with jps := st.jps.insert d.fvarId d, jpScope := st.jpScope.insert d.fvarId scope } k
   | .jmp j args =>
     let some d := st.jps[j]? | return
     let mut st := st
@@ -899,6 +959,15 @@ private partial def go (st : St) (code : Code .impure) : M Unit := do
       if let .fvar a := a then
         if (st.obj? a).isSome then
           st := if p.borrow then st.alias p.fvarId a else st.moveRef a p.fvarId
+    -- The code from here on can only name what was in scope where the join point was declared,
+    -- and its parameters. If it has been followed from this state before, it would say the same.
+    let roots := (st.jpScope[j]?.getD #[]) ++ d.params.map (·.fvarId)
+    let key := s!"{j.name}:{st.canon roots}"
+    if (← get).seen.contains key then return
+    if (← get).jumps ≥ maxJumps then
+      addError "too many paths" "this function has more paths than the checker will follow; split it up, or leave it unchecked with `set_option unique.check false in`"
+      return
+    modify fun acc => { acc with seen := acc.seen.insert key, jumps := acc.jumps + 1 }
     go st d.value
   | .cases c =>
     for alt in c.alts do

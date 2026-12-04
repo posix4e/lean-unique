@@ -51,3 +51,5 @@ def main (args : List String) : IO Unit := do
   step "byteSetFar" (runByteSetFar n)
   step "copyFar" (runCopyFar n)
   step "prims" (runPrims n)
+  step "manyBranches" (runManyBranches n)
+  step "spare" (runSpare n)
