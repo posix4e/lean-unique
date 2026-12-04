@@ -165,6 +165,26 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   callee may have kept its reference. For `Array.set!` it did not. Only one error per variable is
   reported, so this shows up as no extra noise, but it is imprecise.
 
+## A second hole, in the trusted table (2026-12-04)
+
+- **"Updates in place or copies, so the result is always unique" has an exception in almost every
+  such operation.** Found by reading each table entry against `<lean/lean.h>` before using the
+  checker on a unikernel. `Array.swapIfInBounds` and `ByteArray.set!` return their argument
+  untouched when an index is out of range; `Array.set!` and `setIfInBounds` do after their panic,
+  which Lean's runtime prints and survives; `ByteArray.copySlice` does when the source offset is
+  past the end. A shared argument then comes back shared. The checker accepted
+  `def f (xs : Array Nat) (i : Nat) : @* Array Nat := xs.swapIfInBounds 0 i` and its marker fired
+  (`swapFar`, `byteSetFar` in `UniqueTest/Prims.lean`). Those results are now unique only if the
+  argument was. `push`, `pop`, `uset`, `set` with a proof and `swap` with proofs have no such path.
+- **`ByteArray.extract` cannot promise a unique result.** It copies into `ByteArray.empty`, a
+  shared constant, and past the end it returns that constant. A slice that is always the caller's
+  own copies into `ByteArray.emptyWithCapacity n` instead (`slice`).
+- **The marker is blind to constants.** `dbgTraceIfShared` reports a count above one, and a
+  persistent object's count is zero. So "accepted and nothing prints" is weaker evidence than it
+  looks for anything that can turn out to be a constant.
+- **Lesson:** the table is where the checker meets code it cannot read, and each entry needs its
+  out-of-range and panic paths written down, not only the common one.
+
 ## The module system (2026-12-04)
 
 - **A plain package drags the compiler into every program that uses it.** A file that imports the

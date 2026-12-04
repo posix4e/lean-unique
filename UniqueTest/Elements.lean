@@ -221,7 +221,9 @@ info: 4
 /--
 error: `bump` needs `xs` to be unique, but it is part of a value that is not unique: it comes from `panicCore`, which makes no promise about its result
 ---
-error: `bumpAtBang` promises a result whose elements are unique, but it is a copy of an array that was not unique, so its elements are held twice
+error: `bumpAtBang` promises a unique result, but it comes from `Array.set!`, whose result is only unique when its argument is
+---
+error: `bumpAtBang` promises a result whose elements are unique, but nothing says its elements are unique
 -/
 #guard_msgs in
 def bumpAtBang (xss : @* Array (@* Array Nat)) (i : Nat) : @* Array (@* Array Nat) :=

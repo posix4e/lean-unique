@@ -47,3 +47,7 @@ def main (args : List String) : IO Unit := do
   step "reused" (runReused n)
   step "capShared" (runCapShared n)
   step "keptArg" (runKeptArg n)
+  step "swapFar" (runSwapFar n)
+  step "byteSetFar" (runByteSetFar n)
+  step "copyFar" (runCopyFar n)
+  step "prims" (runPrims n)

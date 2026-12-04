@@ -125,6 +125,8 @@ info: 6
 -- A literal is hoisted into a constant that every call shares.
 /--
 error: `bump` needs `xs` to be unique, but this value is a constant, created once and shared by every use
+---
+error: `literal` promises a unique result, but it comes from `bump`, whose result is only unique when its argument is
 -/
 #guard_msgs in
 def literal (n : Nat) : @* Array Nat := bump #[1, 2, 3] n

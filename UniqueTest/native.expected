@@ -64,3 +64,10 @@ shared RC uniq:bump/xs
 capShared 3
 shared RC uniq:bump/xs
 keptArg 3
+shared RC uniq:swapFar/result
+swapFar 6
+shared RC uniq:byteSetFar/result
+byteSetFar 4
+shared RC uniq:copyFar/result
+copyFar 4
+prims 8

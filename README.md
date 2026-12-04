@@ -128,6 +128,8 @@ $ scripts/mutate
 - [UniqueTest/Closures.lean](UniqueTest/Closures.lean): functions that capture a unique value.
 - The same drivers again as native code, compared with
   [UniqueTest/native.expected](UniqueTest/native.expected).
+- [UniqueTest/Prims.lean](UniqueTest/Prims.lean): the trusted table against the runtime, on the paths
+  where an update hands its argument back untouched.
 - [UniqueTest/Module.lean](UniqueTest/Module.lean): the checker used from a `module`, and a check
   that the C compiled from it does not start Lean's compiler.
 

@@ -612,8 +612,8 @@ After an update that is in place when the array is unique and a copy when it is 
 the caller's own either way. What rested on the array being unique is now only what we know about
 its elements: a copy shares them with the original.
 -/
-private def settle (a : Obj) : Obj :=
-  { a with deps := #[], elems := a.elems.map (unionDep · a.deps) }
+private def settle (handsBack : Bool) (a : Obj) : Obj :=
+  { a with deps := if handsBack then a.deps else #[], elems := a.elems.map (unionDep · a.deps) }
 
 /--
 An operation on an array element. `none` means it could not be followed (the array is not one we
@@ -666,7 +666,7 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
     unless st.sole arr do return none
     let key? := if ep.op == .store then var? ep.idx else none
     -- In place: `x` is the same array.
-    let mut st := (st.moveRef arr x).modifyId aid settle
+    let mut st := (st.moveRef arr x).modifyId aid (settle ep.handsBack)
     if let some k := key? then
       -- Whatever the slot held is released.
       if let some cid := a.slots.lookup k then st := st.orphan cid
@@ -694,7 +694,7 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
     return some st
   | .keep reorders =>
     unless st.sole arr do return none
-    let st := (st.moveRef arr x).modifyId aid settle
+    let st := (st.moveRef arr x).modifyId aid (settle ep.handsBack)
     unless reorders do return some st
     -- Elements may have changed slots: forget which is where. The array still holds them all.
     return some <| st.modifyId aid fun a =>

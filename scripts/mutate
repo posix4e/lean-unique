@@ -22,6 +22,8 @@
 #                   even after keeping a reference (an expected error in Closures.lean goes missing)
 #   elements assumed -> a fresh result is taken to have unique elements whatever its callee said
 #                   (expected errors in Elements.lean go missing)
+#   hand-back ignored -> an update that can return its array untouched (out of range) is taken to
+#                   return a unique one always (an expected error in Prims.lean goes missing)
 set -e
 cd "$(dirname "$0")/.."
 file=Unique/Check.lean
@@ -56,6 +58,7 @@ mutate "kept parts ignored" "let some pid := (st.getObj id).parent | return st" 
 mutate "closure always moves" "let live := once && st.sole k" "let live := true"
 mutate "arguments trusted" "if st.exclusive a && st.elemsOk a == some #[{ param := i, elems := true }] then some i else none" "some i"
 mutate "elements assumed" "let elems := elems.bind fun ds => if ds.all args.holds then some (rests ds) else none" "let elems := some (elems.elim #[] rests)"
+mutate "hand-back ignored" "deps := if handsBack then a.deps else #[]" "deps := #[]"
 
 cp "$backup" "$file"
 lake build >/dev/null 2>&1
