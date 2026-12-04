@@ -31,8 +31,9 @@ That is the pattern behind `Array.modify`, `Array.map` and `swapAt`: read, overw
 placeholder, update, store back. Slots are told apart by the index *variable*; two reads under
 different variables might be the same slot, so both are then treated as shared.
 
-Branches are followed one path at a time, including through join points (which are not recursive),
-so no merging of states is needed.
+Branches are followed one path at a time. A join point (they are not recursive) is followed once
+for each distinct state it is entered in (`St.canon`), so paths that have come back together are
+not followed twice and no merging of states is needed.
 -/
 
 public meta section
