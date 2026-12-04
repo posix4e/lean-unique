@@ -126,6 +126,24 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 - **Lesson for a real design:** agreement between static verdicts and run-time markers is only as
   good as the examples. Each new feature needed its own adversarial cases.
 
+## Closures (2026-12-03)
+
+- **The runtime already has the rule.** Calling a closure that has one reference moves what it
+  captured into the call; calling a shared closure copies the references. So a unique value
+  survives capture exactly when the closure is called while it is the only reference to itself.
+  No change to the runtime was needed (the thesis expected one: two code pointers per closure).
+- **What had to be added:** summaries now say what a function does with a function it is given:
+  call it at most once while holding the only reference, or anything else. The check then happens
+  at the site that built the closure, which is the only place that knows what it captured.
+- **A function that captures nothing is a hoisted constant**, shared by every use. That is fine:
+  with nothing captured, only its explicit arguments matter.
+- **Arguments need the same care as captures.** A function can call its callback once and still
+  hand it a value it went on holding (`applyKeeping`). The summary may say "passes its parameter
+  on" only when the parameter is still exactly as it arrived.
+- **Not covered:** closures passed to library functions (no summaries, so always rejected when the
+  closure needs anything unique), partial application of a closure, closures stored in data and
+  called later.
+
 ## Design choices made here, and what they cost
 
 - **Markers are real calls** to `dbgTraceIfShared`. Benefit: the contract has a run-time reading, so
@@ -153,6 +171,6 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 
 ## Not done yet
 
-Element contracts deeper than one level or on other containers; closures; an
+Element contracts deeper than one level or on other containers; an
 early, source-level pass for better messages; borrows that outlive a call (lifetimes); stripping
 proved markers.

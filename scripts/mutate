@@ -16,6 +16,10 @@
 #                   (an expected error in Elements.lean goes missing)
 #   kept parts ignored -> a field or element handed elsewhere no longer costs its holder anything
 #                   (expected errors in Borrow.lean go missing)
+#   closure always moves -> a closure called twice, or while shared, is taken to hand over what it
+#                   captured untouched (expected errors in Closures.lean go missing)
+#   arguments trusted -> a function is taken to pass its parameter on to a closure as it arrived,
+#                   even after keeping a reference (an expected error in Closures.lean goes missing)
 #   elements assumed -> a fresh result is taken to have unique elements whatever its callee said
 #                   (expected errors in Elements.lean go missing)
 set -e
@@ -49,6 +53,8 @@ mutate "never freed" "if o.total == 0 && o.ext == .none && o.parent.isNone then 
 mutate "slot kept" "if let some cid := a.slots.lookup k then st := st.orphan cid" "pure ()"
 mutate "no aliasing" "!c.holders.isEmpty && c.ext == .none" "false"
 mutate "kept parts ignored" "let some pid := (st.getObj id).parent | return st" "let some pid := (none : Option Nat) | return st"
+mutate "closure always moves" "let live := once && st.sole k" "let live := true"
+mutate "arguments trusted" "if st.exclusive a && st.elemsOk a == some #[{ param := i, elems := true }] then some i else none" "some i"
 mutate "elements assumed" "let elems := elems.bind fun ds => if ds.all args.holds then some (rests ds) else none" "let elems := some (elems.elim #[] rests)"
 
 cp "$backup" "$file"

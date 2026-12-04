@@ -4,3 +4,4 @@ import UniqueTest.Reject
 import UniqueTest.Structures
 import UniqueTest.Elements
 import UniqueTest.Borrow
+import UniqueTest.Closures

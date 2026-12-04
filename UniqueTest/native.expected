@@ -55,3 +55,12 @@ shared RC uniq:bump/xs
 keepBoxed 2
 shared RC uniq:bump/xs
 localStore 2
+closures 12
+shared RC uniq:bump/xs
+twiceK 3
+shared RC uniq:bump/xs
+reused 3
+shared RC uniq:bump/xs
+capShared 3
+shared RC uniq:bump/xs
+keptArg 3

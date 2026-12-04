@@ -70,6 +70,13 @@ structure Obj where
   elemsWhy : String := ""
   /-- Set when a reference to some part of this object went somewhere we do not follow. -/
   partsHeld : Option String := none
+  /-- This object is our parameter number `i`, as it arrived. -/
+  param? : Option Nat := none
+  /-- A closure: the function, and the objects it captured, in order. Captured values that were
+  unique are also in `fields`, held by the closure alone. -/
+  closure? : Option (Name × Array (Option Nat)) := none
+  /-- The result of calling our function-valued parameter number `i`. -/
+  fromCall? : Option Nat := none
   deriving Inhabited
 
 def Obj.held (o : Obj) (x : FVarId) : Nat := (o.holders.lookup x).getD 0
@@ -197,6 +204,8 @@ structure Ctx where
   batch : Array (Decl .impure)
   /-- Summaries of the batch as they stand in the current round of the fixed point. -/
   locals : NameMap Summary
+  /-- The declaration being analysed has no parameters: a value computed once. -/
+  constant : Bool := false
 
 /-- What one function's analysis accumulates over all its paths. -/
 structure Acc where
@@ -205,6 +214,9 @@ structure Acc where
   escapes : Array Nat := #[]
   partEscapes : Array Nat := #[]
   elemEscapes : Array Nat := #[]
+  fnUses : Array FnUse := #[]
+  /-- For each `return` seen, the function-valued parameter whose call produced the value, if any. -/
+  retCalls : Array (Option Nat) := #[]
   /-- Keyed by marker and variable, so one mistake is reported once. -/
   errors : Array (String × String) := #[]
   /-- Why some returned value's elements are not known to be unique, if that happened. -/
@@ -229,6 +241,13 @@ private def addPartEscape (i : Nat) : M Unit :=
 
 private def addElemEscape (i : Nat) : M Unit :=
   modify fun acc => { acc with elemEscapes := insertNat acc.elemEscapes i }
+
+/-- Record a use of function-valued parameter `u.param`. A second use means it is not used once. -/
+private def addFnUse (u : FnUse) : M Unit :=
+  modify fun acc =>
+    match acc.fnUses.findIdx? (·.param == u.param) with
+    | some k => { acc with fnUses := acc.fnUses.set! k { param := u.param, once := false } }
+    | none => { acc with fnUses := (acc.fnUses.push u).qsort (·.param < ·.param) }
 
 private def addError (key msg : String) : M Unit :=
   modify fun acc =>
@@ -352,9 +371,18 @@ private partial def taint (st : St) (id : Nat) (w : String) : M St := do
     if viaSlot then addElemEscape i else addPartEscape i
   taint st pid w
 
+/-- `o` is going somewhere its calls cannot be followed. -/
+private def fnEscapes (o : Obj) (dest : String) : M Unit := do
+  if let some i := o.param? then addFnUse { param := i, once := false }
+  if let some (fn, _) := o.closure? then
+    if let some r := (← getCallee fn).summary.requires[0]? then
+      addError s!"{r.tag} {fn}"
+        s!"{describeTag r.tag}, but the function that would receive it is given to {dest}, where its calls cannot be followed"
+
 /-- One of `a`'s references is handed to `dest`, which may keep it. -/
 private def consume (st : St) (a : FVarId) (dest : String) : M St := do
   let some o := st.obj? a | return st
+  fnEscapes o dest
   if let .borrowed i := o.ext then addEscape i
   let st ← match st.objOf[a]? with
     | some id => taint st id s!"part of it was given to {dest}"
@@ -367,6 +395,7 @@ private def consume (st : St) (a : FVarId) (dest : String) : M St := do
 /-- `a` is lent to `f`, which may keep a reference. -/
 private def lendEscaping (st : St) (a : FVarId) (f : Name) : M St := do
   let some o := st.obj? a | return st
+  fnEscapes o s!"`{f}`"
   if let .borrowed i := o.ext then addEscape i
   let st ← match st.objOf[a]? with
     | some id => taint st id s!"part of it was lent to `{f}`, which may keep a reference to it"
@@ -426,6 +455,73 @@ private def bindResult (st : St) (x : FVarId) (f : Name) (callee : Callee) (args
         if let some a := args.var i then st := st.share a s!"`{f}` may have returned it"
       return st.newObj x { holders := [(x, 1)], ext := .shared noPromise }
 
+/--
+The closure in `k` (function `fn`, captured objects `caps`) is called with `extra` after the
+captured values. `once` says the caller holds it to a single call. If the closure has one reference
+at that point, the runtime moves the captured values into the call instead of copying references,
+so a value that was unique when captured is unique inside. Checks `fn`'s requirements on that
+basis and returns what is needed to bind the call's result.
+-/
+private def applyClosure (st : St) (k : FVarId) (fn : Name) (caps : Array (Option Nat))
+    (extra : Array (Option FVarId)) (once : Bool) (via : String) : M (St × Callee × ArgFacts) := do
+  let callee ← getCallee fn
+  let kid := st.objOf[k]?
+  let live := once && st.sole k
+  -- A captured value that the closure alone holds, and that moves into the call.
+  let cap (p : Nat) : Option Obj := do
+    let c := st.getObj (← caps[p]?.join)
+    if live && c.parent == kid && c.ext == .none && c.holders.isEmpty
+        && (st.heldChild? c).isNone && c.partsHeld.isNone then some c else none
+  let ext (p : Nat) : Option FVarId := extra[p - caps.size]?.join
+  let facts : ArgFacts := {
+    var := fun _ => none
+    holds := fun d =>
+      if d.param < caps.size then
+        if d.elems then ((cap d.param).bind fun c => if c.flawed.isEmpty then c.elems else none).isSome
+        else (cap d.param).isSome
+      else match ext d.param with
+        | some a => if d.elems then (st.elemsOk a).isSome else st.exclusive a
+        | none => false
+    rests := fun d =>
+      if d.param < caps.size then
+        match cap d.param with
+        | some c => if d.elems then c.elems.getD #[] else c.deps
+        | none => #[]
+      else match ext d.param with
+        | some a => if d.elems then (st.elemsOk a).getD #[] else st.depsOf a
+        | none => #[] }
+  for r in callee.summary.requires do
+    if facts.holds r.dep then
+      requireDeps (facts.rests r.dep) r.tag true
+    else
+      let reason ←
+        if !once then pure s!"the function that would receive it may be kept or called more than once{via}"
+        else if r.param < caps.size then
+          if live then pure "it was not unique when the function captured it"
+          else pure "the function that would receive it is shared, so what it captured is too"
+        else match ext r.param with
+          | some a => why st a
+          | none => pure s!"the function is called{via} with a value that is not known to be unique"
+      addError s!"{r.tag} {fn}" s!"{describeTag r.tag}, but {reason}"
+  -- The closure is used up. If it was the only reference, what it captured went into the call;
+  -- otherwise the captured values are now held twice.
+  let mut st := st.dropRef k
+  if let some kid := kid then
+    for cid in (st.getObj kid).children do
+      st := if live then st.modifyId cid fun c => { c with parent := none }
+        else st.modifyId cid fun c => { c with ext := .shared "it was captured by a function that is shared" }
+    if live then st := st.modifyId kid fun o => { o with fields := [] }
+  return (st, callee, facts)
+
+/--
+If `a` is one of our parameters exactly as it arrived (ours alone if the caller's was, nothing
+taken out or put in), which one. Only then can a caller reason about it in our place.
+-/
+private def pristineParam? (st : St) (a : FVarId) : Option Nat := do
+  let o ← st.obj? a
+  let i ← o.param?
+  if st.exclusive a && st.elemsOk a == some #[{ param := i, elems := true }] then some i else none
+
 private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (Arg .impure)) :
     M St := do
   let callee ← getCallee f
@@ -460,9 +556,28 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
       else
         addError s!"{r.tag} {← nameOf a}" s!"{describeTag r.tag}, but {← why st a}"
   let mut st := st
+  -- Set when `f` returns what a closure we passed it returned.
+  let mut viaClosure : Option (Name × Callee × ArgFacts) := none
+  -- Set when `f` returns what our own function-valued parameter returned.
+  let mut passedOn : Option Nat := none
   for i in [0:args.size] do
     if let some a := argVar i then
-      if callee.owned i then
+      let o := (st.obj? a).getD {}
+      let use? := if callee.known then callee.summary.fnUses.find? (·.param == i) else none
+      if let (some (fn, caps), some use) := (o.closure?, use?) then
+        -- `f` calls the closure we hand it: check that call here, where we know what it captured.
+        let extra := use.args.map (·.bind argVar)
+        let (st', fnCallee, fnFacts) ← applyClosure st a fn caps extra use.once s!" by `{f}`"
+        st := st'
+        if callee.summary.resultOfCall == some i then viaClosure := some (fn, fnCallee, fnFacts)
+      else if let (some j, some use) := (o.param?, use?) then
+        -- Our own function-valued parameter, passed along: `f`'s use of it is our use of it.
+        let passed := use.args.map fun q => q.bind argVar |>.bind (pristineParam? st)
+        let once := use.once && st.sole a
+        addFnUse { param := j, once, args := passed }
+        if once && callee.summary.resultOfCall == some i then passedOn := some j
+        st := st.dropRef a
+      else if callee.owned i then
         st ← consume st a s!"`{f}`"
       else if !callee.known || callee.summary.escapes.contains i then
         st ← lendEscaping st a f
@@ -478,7 +593,10 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
           if let .borrowed j := (st.getObj id).ext then addElemEscape j
           st ← taint st id w
   unless isObjType type do return st
-  st ← bindResult st x f callee facts
+  st ← match viaClosure with
+    | some (fn, fnCallee, fnFacts) => bindResult st x fn fnCallee fnFacts
+    | none => bindResult st x f callee facts
+  if passedOn.isSome then st := st.modifyObj x fun o => { o with fromCall? := passedOn }
   -- Remember which structure the result is, so its fields can be read against their contracts.
   let env ← getEnv
   let base := if f.isStr && f.getString! == "_redArg" then f.getPrefix else f
@@ -666,7 +784,14 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
       -- The compiler hoists literals and other closed expressions into `_closed_N` constants.
       let what := if (toString f).contains "._closed_" then "this value" else s!"`{f}`"
       let w := s!"{what} is a constant, created once and shared by every use"
-      return if tracked then st.newObj x { ext := .shared w } else st
+      -- A function that captures nothing is hoisted into a constant closure.
+      let decl? ← match (← read).batch.find? (·.name == f) with
+        | some d => pure (some d)
+        | none => getLocalImpureDecl? f
+      let closure? := match decl?.map (·.value) with
+        | some (.code (.let { value := .pap fn #[], .. } (.return _))) => some (fn, #[])
+        | _ => none
+      return if tracked then st.newObj x { ext := .shared w, closure? } else st
     if let some ep := elemPrims[f]? then
       if let some st ← elemOp st x tracked ep args then return st
     let st ← call st x d.type f args
@@ -682,21 +807,51 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
   | .ctor (i := info) (args := args) .. | .reuse (i := info) (args := args) .. =>
     build st x tracked info args
   | .pap f args =>
-    -- A function value can be called by anyone, any number of times: its contract is unenforceable.
-    let callee ← getCallee f
-    if let some r := callee.summary.requires[0]? then
-      addError s!"{r.tag} {f}" s!"{describeTag r.tag}, but `{f}` is used here as a function value, where that cannot be checked yet"
+    -- A closure. A value that is unique when captured is held by the closure alone.
+    let id := st.next
     let mut st := st
-    for a in args do
-      if let .fvar a := a then st ← consume st a "a closure"
-    return fresh st
+    let mut caps : Array (Option Nat) := #[]
+    let mut held : List (Nat × Nat) := []
+    for slot in [0:args.size] do
+      let .fvar a := args[slot]! | caps := caps.push none; continue
+      let cid? := st.objOf[a]?
+      caps := caps.push cid?
+      match cid? with
+      | some cid =>
+        if st.exclusive a then
+          st := (st.dropRef a).modifyId cid fun c =>
+            { c with parent := some id, origin := "a value captured by a function" }
+          held := (slot, cid) :: held
+        else
+          st ← consume st a "a closure"
+      | none => pure ()
+    return st.newObj x { holders := [(x, 1)], closure? := some (f, caps), fields := held }
   | .fvar g args =>
-    let mut st := st
-    for a in args do
-      if let .fvar a := a then st ← consume st a "a closure call"
     if args.isEmpty then
       return (st.alias x g).share x "it has a second name"
+    let argVars := args.map fun
+      | .fvar a => some a
+      | _ => none
+    let o := (st.obj? g).getD {}
+    let consumeArgs (st : St) : M St := do
+      let mut st := st
+      for a in argVars do
+        if let some a := a then st ← consume st a "a function value's call"
+      return st
     let w := "it is the result of calling a function value"
+    if let some (fn, caps) := o.closure? then
+      -- A closure built in this function: check the call directly.
+      let (st, callee, facts) ← applyClosure st g fn caps argVars true ""
+      let st ← consumeArgs st
+      if tracked then return ← bindResult st x fn callee facts else return st
+    if let some i := o.param? then
+      -- Calling a function we were given. Whoever passed it knows what it needs.
+      let once := st.sole g
+      addFnUse { param := i, once, args := argVars.map fun a => a.bind (pristineParam? st) }
+      let st ← consumeArgs (st.dropRef g)
+      let fromCall? := if once then some i else none
+      return if tracked then st.newObj x { holders := [(x, 1)], ext := .shared w, fromCall? } else st
+    let st ← consumeArgs st
     return if tracked then st.newObj x { holders := [(x, 1)], ext := .shared w } else st
   | .reset (var := y) .. => return fresh (st.release y)
   | .oproj (i := slot) (var := y) .. => if tracked then project st x slot y else return st
@@ -708,6 +863,10 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
 private def ret (st : St) (x : FVarId) : M Unit := do
   -- Returning something still held in a field or slot leaves its holder without it to itself.
   if let some id := st.objOf[x]? then discard <| taint st id "part of it was returned"
+  -- A hoisted constant "returns" its value only to become that constant; uses are checked there.
+  unless (← read).constant do
+    if let some o := st.obj? x then fnEscapes o "the caller"
+  modify fun acc => { acc with retCalls := acc.retCalls.push ((st.obj? x).bind (·.fromCall?)) }
   let elems := st.elemsOk x
   let contribution : Result :=
     match st.obj? x with
@@ -767,9 +926,9 @@ private def analyzeDecl (decl : Decl .impure) (ctx : Ctx) : CompilerM Acc := do
       -- dependency into a requirement on our callers.
       let elems := some #[{ param := i, elems := true }]
       st := st.newObj p.fvarId <|
-        if p.borrow then { ext := .borrowed i, ctor?, elems }
-        else { holders := [(p.fvarId, 1)], deps := #[{ param := i }], ctor?, elems }
-  let (_, acc) ← (go st body).run ctx |>.run {}
+        if p.borrow then { ext := .borrowed i, ctor?, elems, param? := some i }
+        else { holders := [(p.fvarId, 1)], deps := #[{ param := i }], ctor?, elems, param? := some i }
+  let (_, acc) ← (go st body).run { ctx with constant := decl.params.isEmpty } |>.run {}
   return acc
 
 private def Acc.toSummary (acc : Acc) : Summary :=
@@ -777,7 +936,11 @@ private def Acc.toSummary (acc : Acc) : Summary :=
     result := acc.result.getD (.tracked #[] #[] (some #[]))
     escapes := acc.escapes
     partEscapes := acc.partEscapes
-    elemEscapes := acc.elemEscapes }
+    elemEscapes := acc.elemEscapes
+    fnUses := acc.fnUses
+    resultOfCall := match acc.retCalls[0]? with
+      | some (some i) => if acc.retCalls.all (· == some i) then some i else none
+      | _ => none }
 
 /-- A function with a contract may rely on its parameters only as far as the contract says. -/
 private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract : Contract) :

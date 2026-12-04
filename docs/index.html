@@ -142,6 +142,9 @@ def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
     already says "lent"; the checker only had to confirm the borrower kept nothing. The subtle case
     is keeping a <em>part</em>: the value comes back with one reference while one of its elements
     has two. Earlier versions of this checker missed that, and the lending tests found it.</li>
+  <li><strong>Closures needed no runtime change.</strong> Calling a closure that has one
+    reference already moves what it captured into the call. The checker only had to learn, per
+    function, whether a function it is given is called once or kept.</li>
   <li><strong>A real catch.</strong> <code>swapAt!</code> returns its placeholder as if it were the
     element when the index is out of bounds, and the placeholder is a shared constant. The checker
     rejects code that relies on it.</li>
@@ -156,8 +159,8 @@ def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
     <tr><td>1</td><td>Annotation, markers, and the checker for arrays in first-order code: branches, recursion, <code>for</code> loops, <code>@&amp;</code></td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>2</td><td>Structures with <code>@*</code> fields; arrays with <code>@*</code> elements</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>3</td><td>One function serving both shared and unique elements, by inferring what each summary depends on</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>4</td><td>Closures that capture a unique value: accepted when called once, rejected when called twice</td><td><span class="tag next">NEXT</span></td></tr>
-    <tr><td>5</td><td>A second, source-level pass so errors name the user's variables and point at expressions; remove markers once proved</td><td><span class="tag next">PLANNED</span></td></tr>
+    <tr><td>4</td><td>Closures that capture a unique value: accepted when called once, rejected when called twice</td><td><span class="tag done">DONE</span></td></tr>
+    <tr><td>5</td><td>A second, source-level pass so errors name the user's variables and point at expressions; remove markers once proved</td><td><span class="tag next">NEXT</span></td></tr>
     <tr><td>6</td><td>Lending with <code>@&amp;</code>: a lent value is still unique afterwards if the borrower kept nothing, not even a part of it</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>7</td><td>Write-up for the Lean FRO, aimed at mid-January 2027, while their design window is open</td><td><span class="tag next">PLANNED</span></td></tr>
   </tbody>
@@ -168,7 +171,8 @@ def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
   <li>Element contracts go one level deep and only for <code>Array</code>.</li>
   <li>Most of Lean's library has no summary, so passing a unique value through it is rejected even
     where it would update in place.</li>
-  <li>A function with a <code>@*</code> parameter cannot yet be used as a function value.</li>
+  <li>A closure that needs something unique can be passed to a function that calls it once. It
+    cannot be stored, partially applied, or passed to a library function.</li>
   <li>Markers stay in the compiled code: one runtime call per <code>@*</code> binder.</li>
   <li>Errors point at the declaration, not the expression.</li>
   <li>It is pinned to Lean 4.36.0 and built on compiler internals that change between releases.</li>

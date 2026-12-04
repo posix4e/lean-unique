@@ -110,6 +110,7 @@ $ scripts/mutate
 - [UniqueTest/Structures.lean](UniqueTest/Structures.lean): both kinds, for structures with `@*` fields.
 - [UniqueTest/Elements.lean](UniqueTest/Elements.lean): both kinds, for arrays with `@*` elements.
 - [UniqueTest/Borrow.lean](UniqueTest/Borrow.lean): lending with `@&`, and borrowers that keep a part.
+- [UniqueTest/Closures.lean](UniqueTest/Closures.lean): functions that capture a unique value.
 - The same drivers again as native code, compared with
   [UniqueTest/native.expected](UniqueTest/native.expected).
 
@@ -127,7 +128,8 @@ $ scripts/mutate
   from the few in the trusted table. Passing a unique value through, say, `Array.reverse` is
   rejected even though it would update in place. (Library functions that return plain data, such
   as a `Nat`, are known not to keep what they are lent.)
-- A function with a `@*` parameter cannot be used as a function value.
+- A closure that needs something unique can be passed to a function that calls it once. It cannot
+  be stored, partially applied, or passed to a library function.
 - Markers stay in the compiled code: one runtime call per `@*` binder.
 - Errors point at the declaration, not the expression, and can name a compiler temporary.
 - Two textually identical allocations are one value, because the compiler merges them. The checker

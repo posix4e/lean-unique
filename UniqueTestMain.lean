@@ -42,3 +42,8 @@ def main (args : List String) : IO Unit := do
   step "keepBufVia" (runKeepBufVia n)
   step "keepBoxed" (runKeepBoxed n)
   step "localStore" (runLocalStore n)
+  step "closures" (runClosures n)
+  step "twiceK" (runTwiceK n)
+  step "reused" (runReused n)
+  step "capShared" (runCapShared n)
+  step "keptArg" (runKeptArg n)

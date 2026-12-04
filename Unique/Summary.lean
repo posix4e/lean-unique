@@ -70,6 +70,17 @@ def Result.join : Result → Result → Result
     .tracked (unionDep d d') (unionNat a a') elems
   | _, _ => .shared
 
+/--
+What a function does with a parameter that is itself a function. `once`: it calls it at most
+once, holding the only reference to it at that moment, so whatever the closure captured moves into
+the call untouched. `args` says which of the outer function's own parameters it passes along.
+-/
+structure FnUse where
+  param : Nat
+  once : Bool
+  args : Array (Option Nat) := #[]
+  deriving Inhabited, BEq, Repr
+
 structure Summary where
   requires : Array Requirement := #[]
   /-- Starts at the most optimistic value; the fixed point only moves it towards `shared`. -/
@@ -80,6 +91,10 @@ structure Summary where
   partEscapes : Array Nat := #[]
   /-- The same, for array elements: the array is still the caller's own, its elements are not. -/
   elemEscapes : Array Nat := #[]
+  /-- How function-valued parameters are used. A parameter not listed is not called here. -/
+  fnUses : Array FnUse := #[]
+  /-- The result is exactly what calling this function-valued parameter returned. -/
+  resultOfCall : Option Nat := none
   deriving Inhabited, BEq, Repr
 
 abbrev SummaryMap := PHashMap Name Summary
