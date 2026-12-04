@@ -180,6 +180,36 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   pieces of code in one function, says nothing about that function, and reports an error only if
   a contract depends on it.
 
+## The same checker inside the compiler (2026-12-04)
+
+A fork, <https://github.com/posix4e/lean4> branch `uniqueness`, carries `@*` in core and this checker
+as two built-in passes. What that showed:
+
+- **`@*` on a result type disturbs nothing.** `Array.mkEmpty`, `emptyWithCapacity` and `replicate`
+  were given `@* Array α` results and all of Lean built unchanged. Lean's own suite then differs
+  only in tests that pin the old behaviour (an unmarked pair of `Array.replicate` calls is no
+  longer merged) or a line number.
+- **Exempting unique results from merging and hoisting is about twenty lines**, in the `toLCNF`
+  cache, CSE and `ExtractClosed`, and Lean already does the same for arrays marked with
+  `markLinear`. With it, `twoFresh` is accepted. Cost not yet measured: code that built the same
+  array twice now allocates twice.
+- **A `@*` parameter starting owned in `InferBorrow` fixes the pass-through problem** for annotated
+  code in five lines.
+- **The checker survives the whole library.** Building Lean with itself runs it over every
+  function. Two functions needed the work budget; 1,226 of 392,182 summaries (compiler-made
+  helpers included) are "gave up".
+- **Cost: about 12% on the library build.** 198 s and 202 s without the checker, 223 s and 225 s
+  with it, each from the same starting state (Apple M5 Max).
+- **Summaries derived from bodies leak into what a module exports.** Exporting all of them, in
+  hash-map order, made importers rebuild when a private body changed; two of Lean's tests caught
+  it. They are now exported in a fixed order and for public declarations only, as impure
+  signatures are. A public function's summary still changes with its body.
+- **The library gets summaries with no annotation.** `xs.reverse`, `xs ++ ys` and a unique array
+  inside `Except.ok` are accepted there; they were rejected by the package. Still rejected, and
+  why: `xs.filter` (its empty result is the shared constant `#[]`, which is true), `List.toArray`
+  (a constructor implemented in C, not in the table), `qsort` and `insertIdx!` (not yet
+  understood).
+
 ## Design choices made here, and what they cost
 
 - **Markers are real calls** to `dbgTraceIfShared`. Benefit: the contract has a run-time reading, so
