@@ -31,6 +31,8 @@ shared RC uniq:bump/xs
 keepBuf 1
 shared RC uniq:bump/xs
 dupBuf 1
+shared RC uniq:bumpCall/xs
+givenAway 5
 elements 19
 put 14
 shared RC uniq:bump/xs

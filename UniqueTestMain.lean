@@ -29,6 +29,7 @@ def main (args : List String) : IO Unit := do
   step "fromShared" (runFromShared n)
   step "keepBuf" (runKeepBuf n)
   step "dupBuf" (runDupBuf n)
+  step "givenAway" (runGivenAway n)
   step "elements" (runElements n)
   step "put" (runPut n)
   step "unmarked" (runUnmarked n)

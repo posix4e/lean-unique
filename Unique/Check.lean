@@ -278,11 +278,19 @@ structure Acc where
   seen : Std.HashSet String := {}
   /-- Jumps followed so far, to stop with a message instead of running for ever. -/
   jumps : Nat := 0
+  /-- Pieces of code looked at so far, over all paths. -/
+  steps : Nat := 0
+  /-- The function was too large to follow to the end; nothing above is complete. -/
+  gaveUp : Bool := false
 
 /-- How many jumps to a join point one function's analysis may follow. Paths that arrive at a join
 point in a state already seen there are not followed again, so this is reached only by code whose
 branches leave different things held at each of many joins in a row. -/
 def maxJumps : Nat := 200000
+
+/-- How much of one function the checker will look at, counted in pieces of code over all paths,
+before it gives up on that function and says nothing about it. -/
+def maxSteps : Nat := 50000
 
 abbrev M := ReaderT Ctx <| StateRefT Acc CompilerM
 
@@ -509,8 +517,9 @@ private def consume (st : St) (a : FVarId) (dest : String) : M St := do
     | none => pure st
   let st := st.dropRef a
   let some o := st.obj? a | return st
-  -- Anyone still holding the value now shares it with whatever `dest` did with its reference.
-  return if o.total > 0 then st.share a s!"it was also given to {dest}" else st
+  -- Anyone still holding the value now shares it with whatever `dest` did with its reference:
+  -- a variable, or the field or slot it sits in.
+  return if o.total > 0 || o.parent.isSome then st.share a s!"it was also given to {dest}" else st
 
 /-- `a` is lent to `f`, which may keep a reference. -/
 private def lendEscaping (st : St) (a : FVarId) (f : Name) : M St := do
@@ -1010,6 +1019,11 @@ private def ret (st : St) (x : FVarId) : M Unit := do
         | some r => r.join contribution }
 
 private partial def go (st : St) (code : Code .impure) : M Unit := do
+  if (← get).gaveUp then return
+  if (← get).steps ≥ maxSteps then
+    modify fun acc => { acc with gaveUp := true }
+    return
+  modify fun acc => { acc with steps := acc.steps + 1 }
   match code with
   | .let d k => go (← letDecl st d) k
   | .jp d k =>
@@ -1029,7 +1043,7 @@ private partial def go (st : St) (code : Code .impure) : M Unit := do
     let key := s!"{j.name}:{st.canon roots}"
     if (← get).seen.contains key then return
     if (← get).jumps ≥ maxJumps then
-      addError "too many paths" "this function has more paths than the checker will follow; split it up, or leave it unchecked with `set_option unique.check false in`"
+      modify fun acc => { acc with gaveUp := true }
       return
     modify fun acc => { acc with seen := acc.seen.insert key, jumps := acc.jumps + 1 }
     go st d.value
@@ -1111,6 +1125,37 @@ private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract
       report d.name { msg := s!"{promise}, but {acc.elemsWhy.getD "nothing says they are"}" }
   return ok
 
+/-- What can be said of a function the checker did not finish: nothing good. -/
+private def unknownSummary (d : Decl .impure) : Summary :=
+  let all := (Array.range d.params.size)
+  { result := .shared, escapes := all, partEscapes := all, elemEscapes := all
+    fnUses := all.map fun i => { param := i, once := false } }
+
+/-- Every function called anywhere in this code. -/
+private partial def calledIn (code : Code .impure) (acc : Array Name := #[]) : Array Name :=
+  match code with
+  | .let d k =>
+    let acc := match d.value with
+      | .fap f _ | .pap f _ => if acc.contains f then acc else acc.push f
+      | _ => acc
+    calledIn k acc
+  | .jp d k => calledIn k (calledIn d.value acc)
+  | .cases c => c.alts.foldl (init := acc) fun acc alt => calledIn alt.getCode acc
+  | .inc (k := k) .. | .dec (k := k) .. | .del (k := k) .. | .oset (k := k) .. | .uset (k := k) ..
+  | .sset (k := k) .. | .setTag (k := k) .. => calledIn k acc
+  | .return .. | .jmp .. | .unreach .. => acc
+
+/--
+Whether a function the checker gave up on has any contract at stake: a marker or claim of its own,
+or a call of something that needs a unique argument. If not, giving up costs only precision.
+-/
+private def contractAtStake (d : Decl .impure) (locals : NameMap Summary) : CoreM Bool := do
+  let .code body := d.value | return false
+  let env ← getEnv
+  return (calledIn body).any fun f =>
+    f == ``dbgTraceIfShared ||
+    !((locals.find? f <|> findSummary? env f <|> primTable[f]?).map (·.requires.isEmpty)).getD true
+
 /--
 Check one batch: iterate the batch's summaries to a fixed point, then report and store. Returns
 the declarations with nothing to report, whose markers are therefore proved.
@@ -1120,14 +1165,18 @@ def checkBatch (decls : Array (Decl .impure)) : CompilerM (Array Name) := do
   let mut locals : NameMap Summary := {}
   for d in decls do locals := locals.insert d.name {}
   let mut accs : Array Acc := #[]
+  -- Functions too large to follow. Once given up on, a function is not tried again.
+  let mut tooBig : Array Name := #[]
   -- Each round can only add requirements, escapes, or weaken a result, so this terminates.
   for _ in [0:64] do
     let mut changed := false
     accs := #[]
     for d in decls do
-      let acc ← analyzeDecl d { batch := decls, locals }
+      let acc ← if tooBig.contains d.name then pure { gaveUp := true }
+        else analyzeDecl d { batch := decls, locals }
+      if acc.gaveUp && !tooBig.contains d.name then tooBig := tooBig.push d.name
       accs := accs.push acc
-      let s := acc.toSummary
+      let s := if acc.gaveUp then unknownSummary d else acc.toSummary
       if locals.find? d.name != some s then
         locals := locals.insert d.name s
         changed := true
@@ -1136,6 +1185,11 @@ def checkBatch (decls : Array (Decl .impure)) : CompilerM (Array Name) := do
     let constClosure ← if d.params.isEmpty then
         (constClosure? d.name).run { batch := decls, locals } |>.run' {}
       else pure none
+    if acc.gaveUp then
+      saveSummary d.name (unknownSummary d)
+      if ← contractAtStake d locals then
+        report d.name { msg := "this function is too large for the uniqueness checker to follow, and a `@*` contract depends on it; split it up, or leave it unchecked with `set_option unique.check false in`" }
+      continue
     let s := { acc.toSummary with constClosure }
     saveSummary d.name s
     for (_, f) in acc.errors do report d.name f

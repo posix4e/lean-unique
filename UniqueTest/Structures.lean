@@ -187,3 +187,29 @@ info: 1
 -/
 #guard_msgs in
 #eval runDupBuf 3
+
+-- A field given away on one path only. The field's object has no variable holding it afterwards,
+-- only the structure, so it once looked untouched: reading it again and releasing the structure
+-- made it seem unique while `stash` still held it. Found by the proof, not by a test. The branch
+-- matters: without it the compiler merges the two reads into one variable.
+@[noinline] def stash (xs : Array Nat) : Array (Array Nat) := #[xs]
+
+/--
+error: `bumpCall` needs `xs` to be unique, but it was also given to `stash`
+-/
+#guard_msgs in
+@[noinline] def Counter.leak (c : @* Counter) (flag : Bool) : Nat :=
+  let kept := if flag then stash c.buf else #[]
+  let b := bumpCall c.buf 0
+  kept.size + b.size
+
+@[noinline] def runGivenAway (n : Nat) : Nat :=
+  Counter.leak { buf := mk (n + 1), n := 0 } (n > 0)
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 5
+-/
+#guard_msgs in
+#eval runGivenAway 3

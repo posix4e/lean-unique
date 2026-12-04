@@ -164,6 +164,22 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   keeps its markers, and claims are never removed. Off by default, because an unproved checker
   wants its run-time second line (`UniqueTest/Strip.lean` shows what goes quiet).
 
+## A fourth hole, found by the proof (2026-12-04)
+
+- **A field given away on one path looked untouched.** `let kept := if flag then stash c.buf else
+  #[]; bumpCall c.buf 0`. After the first read went to `stash`, the field's object had no variable
+  holding it, only its structure, and the rule that marks a value shared when a reference leaves
+  looked only at variables. The second read found the same object, releasing the structure
+  released it, and it came out unique while `stash` still held it (`Counter.leak`).
+- **How it was found:** while proving soundness for a model of the checker
+  (`lean-unique-proof`, not yet public), the model never had this hole, so the corresponding rule
+  in the real checker was read against it. No test found it. The branch is what hides it: without
+  one, the compiler merges the two reads into a single variable and the old rule was enough.
+- **A work budget.** Run as a built-in pass over Lean's own library, the checker spent the
+  compiler's whole time allowance on two large functions. It now stops after looking at 50,000
+  pieces of code in one function, says nothing about that function, and reports an error only if
+  a contract depends on it.
+
 ## Design choices made here, and what they cost
 
 - **Markers are real calls** to `dbgTraceIfShared`. Benefit: the contract has a run-time reading, so
