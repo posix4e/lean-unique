@@ -93,6 +93,20 @@ The compiler keeps `ident`'s parameter borrowed and returns a second reference, 
 release the first. The checker sees that because it reads the reference counting the compiler
 actually emitted.
 
+## Where the proof stops: `claim%`
+
+Some values reach a contract through code the checker does not follow, such as a state kept in a
+table next to the function that updates it. `claim% "name" x` says `x` has one reference here. The
+checker takes that on trust and carries on from a unique value; the claim is a marker like any
+other, so it is tested when the program runs. A false claim prints `shared RC claim:name` on Lean's
+runtime. It looks at the outermost reference only.
+
+```lean
+def stepClaimed (s : Slot) : Array Nat :=
+  let { state, step := _ } := s
+  bump (claim% "a slot's state" state) 0
+```
+
 ## Keeping the checker out of the program
 
 The checker is built on Lean's compiler, and a program that imports it should not have to carry
@@ -134,6 +148,8 @@ $ scripts/mutate
   not be taken for one.
 - [UniqueTest/Stored.lean](UniqueTest/Stored.lean): functions with a contract put into a structure,
   directly and by way of a constant.
+- [UniqueTest/Claims.lean](UniqueTest/Claims.lean): a claim that is true, one that is false and is
+  caught when it runs, and one used to keep the value as well.
 - [UniqueTest/Module.lean](UniqueTest/Module.lean): the checker used from a `module`, and a check
   that the C compiled from it does not start Lean's compiler.
 

@@ -81,3 +81,7 @@ shared RC uniq:bumpWith/xs
 tableHeld 8
 shared RC uniq:bumpWith/xs
 tableImported 8
+trueClaim 3
+shared RC claim:a slot's state
+shared RC uniq:bump/xs
+falseClaim 6

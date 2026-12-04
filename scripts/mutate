@@ -28,6 +28,8 @@
 #   constants never functions -> a constant that holds a function is taken for plain data, so a
 #                   function with a contract can be put in a structure (expected errors in
 #                   Stored.lean go missing)
+#   claims cost nothing -> claiming a value leaves whoever else holds it holding a unique one (an
+#                   expected error in Claims.lean goes missing)
 #   hand-back ignored -> an update that can return its array untouched (out of range) is taken to
 #                   return a unique one always (an expected error in Prims.lean goes missing)
 set -e
@@ -67,6 +69,7 @@ mutate "elements assumed" "let elems := elems.bind fun ds => if ds.all args.hold
 mutate "hand-back ignored" "deps := if handsBack then a.deps else #[]" "deps := #[]"
 mutate "joins all alike" "let key := s!\"{j.name}:{st.canon roots}\"" "let key := s!\"{j.name}\""
 mutate "constants never functions" "let closure? := (← constClosure? f).map fun (fn, held) => (fn, Array.replicate held none)" "let closure? : Option (Name × Array (Option Nat)) := none"
+mutate "claims cost nothing" "let st ← consume st y \"a claim\"" "let st := st.dropRef y"
 
 cp "$backup" "$file"
 lake build >/dev/null 2>&1

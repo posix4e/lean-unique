@@ -35,6 +35,10 @@ def resultTag (declName : Name) : String := s!"uniq:{declName}/result"
 def markerTag? (s : String) : Option String :=
   if s.startsWith "uniq:" then some (s.drop 5).toString else none
 
+/-- The name of a claim (`claim% "name" x`), if this string is one's tag. -/
+def claimTag? (s : String) : Option String :=
+  if s.startsWith "claim:" then some (s.drop 6).toString else none
+
 /-- `Type u` level of an LCNF type, for instantiating `dbgTraceIfShared.{u}`. -/
 private def typeLevel (type : Expr) : CompilerM Level := do
   match (← InferType.Pure.getLevel? type |>.run {}) with

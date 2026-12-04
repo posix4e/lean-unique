@@ -199,6 +199,19 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 - **Lesson:** closed-term extraction moves code into declarations the user never wrote. Every rule
   keyed on "what is this value" has to look through them.
 
+## Claims (2026-12-04)
+
+- **A real program has places the checker cannot follow, and refusing them all makes the
+  annotation unusable there.** The unikernel keeps each connection's state in an array next to a
+  service's handler, which is a function stored in a structure. A handler that needs its state
+  unique is rejected outright, correctly: nothing checks the call.
+- **`claim% "name" x` turns that into a run-time obligation.** Statically it yields a unique value
+  and treats the claimed reference as given away, so anything else still holding the value is
+  shared. At run time it is the same marker as a contract. On Lean's runtime a false claim prints;
+  on a runtime where a marker that fires stops the machine, the static proof and the run-time test
+  together cover the path.
+- **It is shallow**, like every marker: one reference to the outermost object.
+
 ## Paths (2026-12-04)
 
 - **Path by path is exponential on ordinary code.** A test program's `main` with forty `unless …

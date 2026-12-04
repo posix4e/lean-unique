@@ -369,15 +369,17 @@ private def literalOf? (decl : Decl .impure) : Option String :=
   | _ => none
 
 /-- The tag of the marker whose string argument is `t`, if it is one of ours. -/
-private def resolveTag? (st : St) (t : FVarId) : M (Option String) := do
-  let raw? ← match st.vals[t]? with
+private def resolveRaw? (st : St) (t : FVarId) : M (Option String) := do
+  match st.vals[t]? with
     | some (.lit (.str s)) => pure (some s)
     | some (.fap c #[]) =>
       match (← read).batch.find? (·.name == c) with
       | some d => pure (literalOf? d)
       | none => pure ((← getLocalImpureDecl? c).bind literalOf?)
     | _ => pure none
-  return raw?.bind markerTag?
+
+private def resolveTag? (st : St) (t : FVarId) : M (Option String) :=
+  return (← resolveRaw? st t).bind markerTag?
 
 structure Callee where
   summary : Summary
@@ -876,6 +878,12 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
   | .fap f args =>
     if f == ``dbgTraceIfShared && args.size == 3 then
       if let (.fvar t, .fvar y) := (args[1]!, args[2]!) then
+        if ((← resolveRaw? st t).bind claimTag?).isSome then
+          -- `claim%`: taken on trust here and tested when the program runs. Whatever else held the
+          -- value keeps what it held, as if the reference had been given away; the result is a
+          -- value of its own, with nothing known about its fields or elements.
+          let st ← consume st y "a claim"
+          return fresh st
         match ← resolveTag? st t with
         | some tag => return ← marker st x tag y
         | none => return st.moveRef y x    -- somebody else's probe: it just returns its argument

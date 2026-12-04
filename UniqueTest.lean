@@ -8,4 +8,5 @@ import UniqueTest.Closures
 import UniqueTest.Prims
 import UniqueTest.Paths
 import UniqueTest.Stored
+import UniqueTest.Claims
 import UniqueTest.Module
