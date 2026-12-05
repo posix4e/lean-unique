@@ -404,3 +404,113 @@ info: shared RC uniq:bump/xs
 info: 6-/
 #guard_msgs in
 #eval runHeldAcrossSwap 3
+
+/-! ## From the proof session's audit of the element rules -/
+
+structure CounterP where
+  buf : @* Array Nat
+  n : Nat
+
+@[noinline] def CounterP.bumpBuf (c : @* CounterP) : @* CounterP := { c with buf := bumpCall c.buf 0 }
+
+@[noinline] def mkCs (n : Nat) : @* Array (@* CounterP) :=
+  ((Array.mkEmpty 2).push { buf := mk n, n := 0 }).push { buf := mk (n + 1), n := 1 }
+
+-- A part of the row in slot `i` is kept and the row let go; then the row in slot `j` is read.
+-- If `i = j` its `buf` is the part still held.
+/--
+error: `CounterP.bumpBuf` needs `c` to be unique, but it may be the same element as another one of `cs`, known under a different index
+-/
+#guard_msgs in
+def heldPart (cs : @* Array (@* CounterP)) (i j : Nat) (hi : i < cs.size) (hj : j < cs.size) : Nat :=
+  let g := (cs[i]).buf
+  let c := cs[j]
+  let c := c.bumpBuf
+  c.n + g.size
+
+@[noinline] def runHeldPart (n : Nat) : Nat :=
+  let cs := mkCs n
+  if h : 0 < cs.size then heldPart cs 0 0 h h else 0
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 3-/
+#guard_msgs in
+#eval runHeldPart 3
+
+-- A unique row is stored under `k`; the last slot is popped and a shared row pushed in its
+-- place. A read under `k` does not find the row that was stored: with `k` last, it is the shared one.
+/--
+error: `bumpCall` needs `xs` to be unique, but it may be the same element as another one of `xss`, known under a different index
+-/
+#guard_msgs in
+def popPush (xss : @* Array (@* Array Nat)) (v : @* Array Nat) (shared : Array Nat) (k : Nat) : Nat :=
+  let xss := xss.set! k v
+  let xss := xss.pop
+  let xss := xss.push shared
+  if h : k < xss.size then
+    let x := xss[k]
+    (bumpCall x 0).size + shared.size
+  else 0
+
+@[noinline] def runPopPush (n : Nat) : Nat := popPush (mkRows n) (mk (n + 4)) (mk (n + 9)) ((mkRows n).size - 1)
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 24-/
+#guard_msgs in
+#eval runPopPush 3
+
+@[noinline] def bumpCs (cs : @* Array (@* CounterP)) : @* Array (@* CounterP) := cs.map (·.bumpBuf)
+
+-- A field of a row is kept and the array handed on. The checker does not know what a row is
+-- built with, so it cannot tell whether that field is under a contract; it has to assume so.
+/--
+error: `bumpCs` needs `cs` to be unique, but `buf` still refers to a field of an intermediate value
+---
+error: `CounterP.bumpBuf` needs `c` to be unique, which here is an element of `cs`, but `buf` still refers to a field of an intermediate value
+-/
+#guard_msgs in
+def heldOne (cs : @* Array (@* CounterP)) (i : Nat) (hi : i < cs.size) : Nat :=
+  let g := (cs[i]).buf
+  let cs := bumpCs cs
+  cs.size + g.size
+
+@[noinline] def runHeldOne (n : Nat) : Nat :=
+  let cs := mkCs n
+  if h : 0 < cs.size then heldOne cs 0 h else 0
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 5-/
+#guard_msgs in
+#eval runHeldOne 3
+
+-- The same when the row is no longer trusted (another index may name it) and nothing holds it:
+-- a part of it is still held.
+/--
+error: `bumpCs` needs `cs` to be unique, but `n` still refers to a field of an intermediate value
+---
+error: `CounterP.bumpBuf` needs `c` to be unique, which here is an element of `cs`, but `n` still refers to a field of an intermediate value
+-/
+#guard_msgs in
+def heldPartHand (cs : @* Array (@* CounterP)) (i j : Nat) (hi : i < cs.size) (hj : j < cs.size) :
+    Nat :=
+  let g := (cs[i]).buf
+  let k := (cs[j]).n
+  let cs := bumpCs cs
+  cs.size + g.size + k
+
+@[noinline] def runHeldPartHand (n : Nat) : Nat :=
+  let cs := mkCs n
+  if h : 0 < cs.size then heldPartHand cs 0 0 h h else 0
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 5-/
+#guard_msgs in
+#eval runHeldPartHand 3

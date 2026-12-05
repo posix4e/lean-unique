@@ -112,7 +112,9 @@ mutate "any constructor is ours" "| none => { o with ext := .shared w }" "| none
 mutate "settled whenever" "  let st := st.dropUnsure
   let callee ← getCallee f" "  let callee ← getCallee f"
 mutate "bang reads trusted" "      if ep.orDefault then" "      if false then"
-mutate "distrusted rows forgotten" "| .shared _ => if c.promised && !c.holders.isEmpty then some c else none" "| .shared _ => none"
+mutate "distrusted rows forgotten" "      if !c.promised then none" "      if true then none"
+mutate "unknown fields are nobody's" "      { parent := some pid, ext := .shared w, promised := true, origin := s!\"a field of {yName}\" }" "      { parent := some pid, ext := .shared w }"
+mutate "parts of distrusted rows forgotten" "      else if c.holders.isEmpty then st.heldChild? c    -- a part of it may be held all the same" "      else if c.holders.isEmpty then none"
 mutate "flawed slot under another name" "      else if !a.flawed.isEmpty then" "      else if false then"
 mutate "parameter fields assumed" "      | some (ctor, slot) => ((argVar d.param).bind (st.partOk · ctor slot)).isSome" "      | some _ => true"
 mutate "any field may be relied on" "if dep.part.isSome then marked.contains dep" "if dep.part.isSome then true"

@@ -116,3 +116,11 @@ shared RC uniq:bump/xs
 storedThenOne 18
 shared RC uniq:bump/xs
 heldAcrossSwap 6
+shared RC uniq:bumpCall/xs
+heldPart 3
+shared RC uniq:bumpCall/xs
+popPush 24
+shared RC uniq:bumpCall/xs
+heldPartHand 5
+shared RC uniq:bumpCall/xs
+heldOne 5

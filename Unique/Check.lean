@@ -168,7 +168,10 @@ partial def heldChild? (st : St) (o : Obj) : Option Obj :=
     match c.ext with
     -- Not under a contract, as a rule: holding it changes nothing. The exception is an element
     -- the array promised, which we stopped trusting but which is still held twice if held here.
-    | .shared _ => if c.promised && !c.holders.isEmpty then some c else none
+    | .shared _ =>
+      if !c.promised then none
+      else if c.holders.isEmpty then st.heldChild? c    -- a part of it may be held all the same
+      else some c
     | _ => if c.loose then none else if c.holders.isEmpty then st.heldChild? c else some c
 
 /-- `x` holds the only reference and nothing holds the object in a field or slot. -/
@@ -1063,7 +1066,9 @@ private def project (st : St) (x : FVarId) (slot : Nat) (y : FVarId) : M St := d
       let w := match parent.ext with
         | .shared w => s!"it is part of a value that is not unique: {w}"
         | _ => s!"it is a field of {yName}"
-      { parent := some pid, ext := .shared w }
+      -- What `y` is built with is not known, so neither is whether this field is under a
+      -- contract. It may be: while it is held, `y` does not count as having its parts to itself.
+      { parent := some pid, ext := .shared w, promised := true, origin := s!"a field of {yName}" }
   let cid := st.next
   return (st.newObj x child).modifyId pid fun p => { p with fields := (slot, cid) :: p.fields }
 

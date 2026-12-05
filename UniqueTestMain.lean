@@ -74,3 +74,7 @@ def main (args : List String) : IO Unit := do
   step "overwrittenThenTwo" (runOverwrittenThenTwo n)
   step "storedThenOne" (runStoredThenOne n)
   step "heldAcrossSwap" (runHeldAcrossSwap n)
+  step "heldPart" (runHeldPart n)
+  step "popPush" (runPopPush n)
+  step "heldPartHand" (runHeldPartHand n)
+  step "heldOne" (runHeldOne n)

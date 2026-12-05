@@ -164,7 +164,7 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   keeps its markers, and claims are never removed. Off by default, because an unproved checker
   wants its run-time second line (`UniqueTest/Strip.lean` shows what goes quiet).
 
-## Holes five to nine, all in the element rules (2026-12-04)
+## Holes five to ten, all in the element rules (2026-12-04)
 
 - **`xss[i]!` was taken to return the element.** Out of range it panics, carries on, and returns
   the type's default value, which is a shared constant. `def firstRow (xss : @* Array (@* Array
@@ -195,6 +195,17 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   another, held or not, and after a swap or a pop the rows are remembered as "in the array
   somewhere". A third run of 2,560 is clean, which says only that this family of programs no
   longer finds anything.
+- **A tenth, and a second root cause.** `let g := (cs[i]).buf; let cs := bumpCs cs`, with `cs` an
+  array of structures that have a `@*` field, was accepted and its marker fires. No second index
+  is involved. The checker knows what a parameter or a field is built with from its type, but an
+  array element arrives with no type, so it could not tell whether `buf` was under a contract and
+  assumed it was not. Now a field of a value whose constructor is unknown is treated as possibly
+  under contract: while a variable holds it, its owner does not count as having its parts to
+  itself. Found by following an open question in the proof session's audit of the element rules
+  (does a distrusted row nobody holds still get searched for held parts: it did not).
+- **The audit itself** listed three more holes in `pop`, `swap` and `push`, written against the
+  commit before the ninth was fixed. All of its probes are refused now and are in the suite
+  (`heldPart`, `popPush`).
 - **The same hunt over structures, pairs and `Option` found nothing.** `scripts/fuzz-parts`:
   5,120 programs in two runs, about 1,280 of them accepted, none with a marker firing. The first
   run rejected 86% of what it generated and so tested little; the second generates simpler
