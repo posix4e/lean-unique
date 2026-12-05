@@ -170,7 +170,8 @@ $ scripts/mutate
 
 A third check, `scripts/fuzz SEED COUNT`, writes random programs over an array of rows and looks
 for one the checker accepts whose marker fires. It found two holes the suite and the proof had not.
-`scripts/fuzz-parts` does the same for structures, pairs and `Option`, and has found none.
+`scripts/fuzz-parts` does the same for structures, pairs and `Option`, and `scripts/fuzz-rows` for
+arrays whose rows are structures with a `@*` field; neither has found one.
 
 ## Limits
 
