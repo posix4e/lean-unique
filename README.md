@@ -177,9 +177,10 @@ lending; none of those three has found one.
 ## Limits
 
 - Promises about what is inside a pair, an `Option` or an `Except` go one level in: a pair of
-  pairs is not followed. In practice that rules out a `for` loop that carries a `@*` structure
-  as a mutable variable beside another one, since the loop's state nests them two deep; write it
-  as a recursion.
+  pairs is not followed. In practice that rules out a `for` loop with an early `return` that
+  carries a `@*` structure beside another mutable variable: the early return makes the loop's
+  state nest them two deep. Without the early return it is one pair and is accepted. Write the
+  other as a recursion.
 - Element contracts go one level deep and only for `Array`: rows of rows are not followed, nor
   are the elements of an array that sits in a structure field.
 - Array slots are told apart by the index variable. Two reads under different variables are
