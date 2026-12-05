@@ -176,6 +176,8 @@ lending; none of those three has found one.
 
 ## Limits
 
+- Conditions on what is inside a parameter reach four steps in and no further, so that checking
+  a function over a list or a tree settles.
 - Promises about what is inside a pair, an `Option` or an `Except` are followed four levels in,
   which covers a `for` loop that returns early (its state nests the loop's variables two deep).
   They are written down only one level in: `@* Array Nat × Nat` as a type, not a pair of pairs.

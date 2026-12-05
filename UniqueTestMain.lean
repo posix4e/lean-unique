@@ -81,3 +81,4 @@ def main (args : List String) : IO Unit := do
   step "useNested" (Parts.useNested n)
   step "useNestedTwice" (Parts.useNestedTwice n)
   step "deepHeld" (Parts.deepHeld n)
+  step "recursive" (Recursive.runRecursive n)

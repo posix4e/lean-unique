@@ -266,6 +266,12 @@ def settleCtor (o : Obj) : Obj :=
     | none => { o with ext := .shared w }
   | _, _ => o
 
+/-- How many (constructor, field) steps into a parameter a condition may reach. A recursive type
+has no deepest field: without a bound, a function over a list would rest on its argument's tail,
+then the tail's tail, one step further each round of the fixed point. Past the bound a field is
+simply not known to be its holder's own. -/
+def maxPath : Nat := 4
+
 /--
 What it rests on that, following `path` from object `id`, each object is held only by the one
 before it, in the field named; `none` if that is not known. A step whose object is known to be
@@ -291,19 +297,20 @@ partial def partAt (st : St) (id : Nat) (path : List (Name × Nat)) : Option (Ar
           if st.cleanChild id cid then (st.partAt cid rest).map (unionDep (st.getObj cid).deps) else none
         | none =>
           match o.paramPath with
-          | some (i, p) => some (arrived i p)
+          | some (i, p) => arrived i p
           | none => o.shape.bind promised
     | none =>
       -- Built with we do not know what, and nothing read out of it. A parameter passed along
       -- as it came (a wrapper does this) hands on its caller's word, which names the constructor.
       if !o.fields.isEmpty then none
       else match o.paramPath with
-        | some (i, p) => some (arrived i p)
+        | some (i, p) => arrived i p
         | none => o.shape.bind promised
 where
   /-- Inside our own parameter, nothing on `path` read: it is as our caller handed it over. -/
-  arrived (i : Nat) (p : List (Name × Nat)) : Array Dep :=
-    (List.range path.length).foldl (init := #[]) fun acc k =>
+  arrived (i : Nat) (p : List (Name × Nat)) : Option (Array Dep) :=
+    if p.length + path.length > maxPath then none      -- deeper than conditions reach
+    else some <| (List.range path.length).foldl (init := #[]) fun acc k =>
       insertDep acc { param := i, part := p ++ path.take (k + 1) }
 
 /-- `partAt` from `x`, which must itself be ours and intact. -/
@@ -1113,7 +1120,7 @@ private def project (st : St) (x : FVarId) (slot : Nat) (y : FVarId) : M St := d
         { parent := some pid, deps := unionDep parent.deps ds, ctor? := childCtor?, type? := childType?
           loose := true, shape := inner, shapeTotal := false
           origin := s!"field `{field.name}` of {yName}" }
-      else if let (some (i, path), some ctor) := (parent.paramPath, parent.ctor?) then
+      else if let (some (i, path), some ctor, true) := (parent.paramPath, parent.ctor?, parent.paramPath.any (·.2.length < St.maxPath)) then
         -- A field of our own parameter, or of something inside it as it arrived. Whether that
         -- alone held it is our caller's to say: assume it, and record that whatever follows
         -- rests on it.

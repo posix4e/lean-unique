@@ -305,6 +305,15 @@ as two built-in passes. What that showed:
   call results get theirs from the callee's typed form; and a parameter passed straight on hands
   on its caller's word, because the compiler wraps the loop helper in a `_boxed` variant that
   only forwards its arguments.
+- **Paths without a bound never settle on a recursive type.** The first version of this change
+  was pushed after the suite, 34 mutations and 6,400 random programs all passed, and it hung on
+  `def keepSome (p) : List Nat → List Nat`. A condition can reach into a parameter one step per
+  round of the fixed point, and a list's tail has a tail. Nothing in the suite or the hunters
+  recursed over a list or a tree; what caught it was building Lean's own library with the fork,
+  an hour after the push. Conditions now reach at most four steps in (`St.maxPath`), and
+  `UniqueTest/Recursive.lean` holds a filter, an append, a fold and a tree insert. The lesson for
+  the method: for a change to what summaries contain, the library build is the test, and it
+  comes before the commit.
 - **Knowing types fixed the root of the tenth hole, and hid its test.** With the row's type
   known, `(cs[i]).buf` is read as the `@*` field it is. The conservative rule for an unknown
   constructor then had no test left, which the mutation check reported; one with an array built
