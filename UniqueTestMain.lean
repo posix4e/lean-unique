@@ -69,3 +69,4 @@ def main (args : List String) : IO Unit := do
   step "useTakeShared" (Parts.useTakeShared n)
   step "useSplitShared" (Parts.useSplitShared n)
   step "heldTwo" (runHeldTwo n)
+  step "flawedAlias" (runFlawedAlias n)

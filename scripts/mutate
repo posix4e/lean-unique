@@ -57,6 +57,8 @@
 #                   returns a shared default (an expected error in Elements.lean goes missing)
 #   distrusted rows forgotten -> a row the checker stopped trusting no longer counts as held,
 #                   so its array keeps its promise (expected errors in Elements.lean go missing)
+#   flawed slot under another name -> a slot set to a shared value is forgotten when read under
+#                   a different index variable (an expected error in Elements.lean goes missing)
 #   errors on the declaration -> errors are not placed at all (every position in Positions.lean changes)
 set -e
 cd "$(dirname "$0")/.."
@@ -108,6 +110,7 @@ mutate "settled whenever" "  let st := st.dropUnsure
   let callee ← getCallee f" "  let callee ← getCallee f"
 mutate "bang reads trusted" "      if ep.orDefault then" "      if false then"
 mutate "distrusted rows forgotten" "| .shared _ => if c.promised && !c.holders.isEmpty then some c else none" "| .shared _ => none"
+mutate "flawed slot under another name" "      else if !a.flawed.isEmpty then" "      else if false then"
 mutate "parameter fields assumed" "      | some (ctor, slot) => ((argVar d.param).bind (st.partOk · ctor slot)).isSome" "      | some _ => true"
 mutate "any field may be relied on" "if dep.part.isSome then marked.contains dep" "if dep.part.isSome then true"
 

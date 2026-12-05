@@ -885,6 +885,10 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
         { parent := some aid, ext := .shared maybeSame, promised, origin }
       else if key?.any a.flawed.contains then
         { parent := some aid, ext := .shared s!"{element} that slot was set to a value that is not unique" }
+      else if !a.flawed.isEmpty then
+        -- Another index variable may name the very slot that was set.
+        { parent := some aid, promised, origin
+          ext := .shared s!"{element} it may be the slot that was set to a value that is not unique" }
       else match a.elems with
         | some ds => { parent := some aid, deps := unionDep a.deps ds, origin := s!"an element of {arrName}" }
         | none =>

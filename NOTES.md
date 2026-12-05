@@ -164,7 +164,7 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   keeps its markers, and claims are never removed. Off by default, because an unproved checker
   wants its run-time second line (`UniqueTest/Strip.lean` shows what goes quiet).
 
-## A fifth and a sixth hole (2026-12-04)
+## A fifth, a sixth and a seventh hole (2026-12-04)
 
 - **`xss[i]!` was taken to return the element.** Out of range it panics, carries on, and returns
   the type's default value, which is a shared constant. `def firstRow (xss : @* Array (@* Array
@@ -184,6 +184,12 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   held while a variable holds it.
 - **What this says about the method:** "less trusted" and "less constrained" are different
   things, and the code had one flag for both.
+- **A seventh, the same day and the same family.** A slot set to a shared value is remembered by
+  the variable used as its index. A read under another variable that is the same slot was
+  trusted (`flawedAlias`). Found by the proof: in the model, a read under another name cannot
+  tell it is a different slot. Now any such read is distrusted while the array has a slot like
+  that. Five, six and seven are all in the element rules that tell slots apart by index
+  variable; every decision made that way is being gone through one by one.
 
 ## A fourth hole, found by the proof (2026-12-04)
 

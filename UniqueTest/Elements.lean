@@ -276,3 +276,30 @@ info: shared RC uniq:bump/xs
 info: 11-/
 #guard_msgs in
 #eval runHeldTwo 3
+
+-- A slot set to a shared value is remembered by the variable used as its index. A read under
+-- another variable may be that very slot. Found by the proof of the model, as the fifth was.
+/--
+error: `bumpCall` needs `xs` to be unique, but it is an element of `xss`, and it may be the slot that was set to a value that is not unique
+-/
+#guard_msgs in
+def flawedAlias (xss : @* Array (@* Array Nat)) (shared : Array Nat) (i j : Nat)
+    (hi : i < xss.size) : Nat :=
+  let xss := xss.set i shared
+  if hj : j < xss.size then
+    let row := xss[j]
+    (bumpCall row 0).size + shared.size
+  else 0
+
+@[noinline] def runFlawedAlias (n : Nat) : Nat :=
+  let rows := mkRows n
+  let s := mk (n + 5)
+  if h : 0 < rows.size then flawedAlias rows s 0 0 h + s.size else 0
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 24
+-/
+#guard_msgs in
+#eval runFlawedAlias 3
