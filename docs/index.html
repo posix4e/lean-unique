@@ -121,6 +121,16 @@ def Counter.push (c : @* Counter) (v : Nat) : @* Counter :=
 def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
   xss.map (bump · 0)</code></pre>
 
+<h3>Inside a result</h3>
+<p>A result can promise what is inside it. The verdict is per constructor, so an error branch that
+is a shared constant does not spoil the <code>ok</code> branch. Written down or inferred.</p>
+<pre><code>def checked (xs : @* Array Nat) (i : Nat) : Except String (@* Array Nat) :=
+  if i &lt; xs.size then .ok (xs.set! i 1) else .error "out of range"
+
+def twice (n : Nat) : @* Array Nat × @* Array Nat := let xs := mk n; (xs, xs)
+<span class="err">-- error: `twice` promises that a value inside its result is unique, but its field
+-- `fst` is not unique: `xs` is used again afterwards</span></code></pre>
+
 <h2>On a real program</h2>
 <p>Marking the frame decoder and packet writers of <a href="https://github.com/posix4e/silo-os/pull/3">silo-os</a>,
 a Lean unikernel, found copies that were happening: connection state handed out while a table still
@@ -170,13 +180,19 @@ hosted build. <a href="silo-os.html">The full tables</a>.</p>
     <tr><td>4</td><td>Closures that capture a unique value: accepted when called once, rejected when called twice</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>5</td><td>A second, source-level pass that places each error on the expression it is about; an option to remove markers once proved</td><td><span class="tag done">DONE</span></td></tr>
     <tr><td>6</td><td>Lending with <code>@&amp;</code>: a lent value is still unique afterwards if the borrower kept nothing, not even a part of it</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>7</td><td>Write-up for the Lean FRO, aimed at mid-January 2027, while their design window is open</td><td><span class="tag next">PLANNED</span></td></tr>
+    <tr><td>7</td><td>Unique values inside a result: pairs, <code>Option</code>, <code>Except</code>, judged constructor by constructor; loops and folds that carry a pair as their state</td><td><span class="tag done">DONE</span></td></tr>
+    <tr><td>8</td><td>The same checker inside <a href="https://github.com/posix4e/lean4/tree/uniqueness">a fork of the compiler</a>, so the standard library gets summaries: <code>reverse</code>, <code>++</code> and <code>qsort</code> on a unique array are accepted with no annotation in the library</td><td><span class="tag done">DONE</span></td></tr>
+    <tr><td>9</td><td>A machine-checked soundness proof of a model of the checker (about 900 theorems so far; fields, array slots, closures, per-constructor results)</td><td><span class="tag next">IN PROGRESS</span></td></tr>
+    <tr><td>10</td><td>Dropping reference counts for values proved unique. Waits on the proof: a wrong verdict today costs a copy, and after this it would cost memory safety</td><td><span class="tag next">PLANNED</span></td></tr>
+    <tr><td>11</td><td>Write-up for the Lean FRO, aimed at mid-January 2027, while their design window is open</td><td><span class="tag next">PLANNED</span></td></tr>
   </tbody>
 </table>
 
 <h2>What it does not do</h2>
 <ul>
   <li>Element contracts go one level deep and only for <code>Array</code>.</li>
+  <li>Promises about what is inside a result go one level in. <code>Array.partition</code> cannot
+    promise unique halves, and that is true: it starts from one shared empty array.</li>
   <li>Most of Lean's library has no summary, so passing a unique value through it is rejected even
     where it would update in place.</li>
   <li>A closure that needs something unique can be passed to a function that calls it once. It
