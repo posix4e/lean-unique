@@ -329,6 +329,13 @@ as two built-in passes. What that showed:
   locally (no type to read) was added.
 - **Errors about generated loops can land on the wrong command** (see README, Limits). Found by
   the hunters, which count errors by line.
+- **What dropping the checks would buy: about 9%, in the best case.** Measured by editing
+  compiled C by hand before building anything ([bench/](bench/README.md)). A loop that only
+  writes array elements is 9% faster with the write inlined and its exclusivity check gone, and
+  5 of the 9 come from the inlining, which needs no proof. A loop that only rebuilds a structure
+  is 9% faster without the shared check. The copies that uniqueness contracts prevent were worth
+  a factor of four or five on silo-os's decoder; the checks they would let the compiler drop are
+  worth a tenth of that at most.
 
 ## Design choices made here, and what they cost
 
