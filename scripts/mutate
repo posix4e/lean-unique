@@ -39,6 +39,14 @@
 #                   (an expected `shared RC` in Strip.lean goes missing)
 #   first call will do -> an error is placed on the first call of the function, whichever variable
 #                   it is about (an expected position in Positions.lean changes)
+#   any value fills a field -> a value put into an unmarked field counts as held by the structure
+#                   alone, whoever else holds it (expected errors in Parts.lean go missing)
+#   promises unconditional -> what a callee promises about a field holds whatever was passed
+#                   in (an expected error in Parts.lean goes missing)
+#   any constructor is ours -> a result that is its caller's own when built one way is taken to
+#                   be so however it was built (an expected error in Parts.lean goes missing)
+#   one branch speaks for all -> a field promised on one path is promised on all (an expected
+#                   error in Parts.lean goes missing)
 #   errors on the declaration -> errors are not placed at all (every position in Positions.lean changes)
 set -e
 cd "$(dirname "$0")/.."
@@ -80,6 +88,14 @@ mutate "joins all alike" "let key := s!\"{j.name}:{st.canon roots}\"" "let key :
 mutate "constants never functions" "let closure? := (← constClosure? f).map fun (fn, held) => (fn, Array.replicate held none)" "let closure? : Option (Name × Array (Option Nat)) := none"
 mutate "claims cost nothing" "let st ← consume st y \"a claim\"" "let st := st.dropRef y"
 mutate "everything stripped" "if proved.contains d.name then return { d with value" "if true then return { d with value"
+mutate "any value fills a field" "else if tracked && st.exclusive a then" "else if tracked then"
+mutate "promises unconditional" "let kept (ds : Array Dep) : Option (Array Dep) := if ds.all args.holds then some (rests ds) else none" "let kept (ds : Array Dep) : Option (Array Dep) := some (rests ds)"
+mutate "any constructor is ours" "| none => { o with ext := .shared w }" "| none => { o with ext := .none }"
+
+cp "$backup" "$file"
+file=Unique/Summary.lean
+cp "$file" "$backup"
+mutate "one branch speaks for all" "slots := joinSlots x.slots y.slots }" "slots := x.slots ++ y.slots }"
 
 # The pass that places errors lives in its own file.
 cp "$backup" "$file"

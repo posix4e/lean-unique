@@ -75,6 +75,42 @@ def Result.join : Result → Result → Result
   | _, _ => .shared
 
 /--
+What a function promises about a result built with constructor `ctor`. `own`: the caller holds
+the only reference to it, provided these conditions held of the arguments. `slots`: then the object
+in each listed `oproj` slot is held by the result alone, under the conditions beside it.
+-/
+structure CtorShape where
+  ctor : Name
+  own : Option (Array Dep) := none
+  slots : Array (Nat × Array Dep) := #[]
+  deriving Inhabited, BEq, Repr
+
+/--
+What a result promises about its fields, constructor by constructor. `none` is no promise. `some
+cs` lists every constructor with object fields the result can be; one that is not listed, the
+result never is. This is finer than `Result`: a function that returns either a fresh `Except.ok`
+or a shared constant `Except.error` has a `shared` result, and a result that is its caller's own
+whenever it is `ok`.
+-/
+abbrev Shape := Option (Array CtorShape)
+
+private def joinSlots (xs ys : Array (Nat × Array Dep)) : Array (Nat × Array Dep) :=
+  xs.filterMap fun (slot, ds) => (ys.find? (·.1 == slot)).map fun (_, ds') => (slot, unionDep ds ds')
+
+def Shape.join : Shape → Shape → Shape
+  | some xs, some ys =>
+    let both := xs.map fun x =>
+      match ys.find? (·.ctor == x.ctor) with
+      | some y =>
+        match x.own, y.own with
+        | some d, some d' => { x with own := some (unionDep d d'), slots := joinSlots x.slots y.slots }
+        | _, _ => { x with own := none, slots := #[] }
+      | none => x
+    let all := both ++ ys.filter fun y => !xs.any (·.ctor == y.ctor)
+    some (all.qsort fun a b => a.ctor.toString < b.ctor.toString)
+  | _, _ => none
+
+/--
 What a function does with a parameter that is itself a function. `once`: it calls it at most
 once, holding the only reference to it at that moment, so whatever the closure captured moves into
 the call untouched. `args` says which of the outer function's own parameters it passes along.
@@ -89,6 +125,8 @@ structure Summary where
   requires : Array Requirement := #[]
   /-- Starts at the most optimistic value; the fixed point only moves it towards `shared`. -/
   result : Result := .tracked #[] #[] (some #[])
+  /-- What the result promises constructor by constructor, whatever `result` says of it overall. -/
+  resultShape : Shape := none
   /-- Borrowed parameters that may end up held somewhere the caller cannot see. -/
   escapes : Array Nat := #[]
   /-- Parameters some part of which (a field, an element) may end up held where the caller cannot see. -/

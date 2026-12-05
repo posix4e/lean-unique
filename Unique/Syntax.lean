@@ -55,6 +55,8 @@ structure Contract where
   elemParams : Array Bool := #[]
   /-- Whether the result is an array whose elements are `@*`. -/
   resultElems : Bool := false
+  /-- Which type arguments of the result are `@*`, as both are in `@* Array Nat × @* Array Nat`. -/
+  resultArgs : Array Bool := #[]
   deriving Inhabited, Repr
 
 /-- `Array (@* T)`, with or without `@*` on the array itself. -/
@@ -73,7 +75,10 @@ def Contract.ofType (type : Expr) : Contract := Id.run do
       elemParams := elemParams.push (hasUniqueElems d)
       e := b
     | _ => break
-  return { params, result := isMarkedUnique e, elemParams, resultElems := hasUniqueElems e }
+  -- `Array (@* T)` is about elements, which have rules of their own.
+  let resultArgs := if e.consumeMData.isAppOf ``Array then #[]
+    else e.consumeMData.getAppArgs.map isMarkedUnique
+  return { params, result := isMarkedUnique e, elemParams, resultElems := hasUniqueElems e, resultArgs }
 
 /-- The types of a declaration's binders, in order. -/
 def binderTypes (type : Expr) : Array Expr := Id.run do
@@ -93,7 +98,7 @@ def resultType : Expr → Expr
   | e => e
 
 def Contract.isTrivial (c : Contract) : Bool :=
-  !c.result && !c.resultElems && c.params.all (!·.2) && c.elemParams.all (!·)
+  !c.result && !c.resultElems && c.resultArgs.all (!·) && c.params.all (!·.2) && c.elemParams.all (!·)
 
 /-- The contract of `declName`, or `none` when its type has no `@*` at a binder or the result. -/
 def getContract? (declName : Name) : CoreM (Option Contract) := do

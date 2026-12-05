@@ -49,6 +49,19 @@ def sameRows (n : Nat) : @* Array (@* Array Nat) := Array.replicate n (mk n)
 -- error: `sameRows` promises a result whose elements are unique, but every slot holds the same value
 ```
 
+A result can promise what is inside it. `@*` on a type argument says the value there is held by
+the result alone, constructor by constructor, so an error branch that is a shared constant does
+not spoil the `ok` branch. With no annotation the same promise is inferred:
+
+```lean
+def checked (xs : @* Array Nat) (i : Nat) : Except String (@* Array Nat) :=
+  if i < xs.size then .ok (xs.set! i 1) else .error "out of range"
+
+def twice (n : Nat) : @* Array Nat × @* Array Nat := let xs := mk n; (xs, xs)
+-- error: `twice` promises that a value inside its result is unique, but its field `fst` is not
+-- unique: `xs` is used again afterwards, so a second reference to it is kept
+```
+
 ## How it works
 
 1. **The annotation** ([Unique/Syntax.lean](Unique/Syntax.lean)). `@* T` is metadata on the type, like
@@ -157,6 +170,9 @@ $ scripts/mutate
 
 ## Limits
 
+- Promises about what is inside a pair, an `Option` or an `Except` go one level in, and only for
+  results: `Option (@* Array Nat)` works as a result type, a pair of pairs is not followed, and a
+  parameter's fields are known only through `@*` on the structure's own fields.
 - Element contracts go one level deep and only for `Array`: rows of rows are not followed, nor
   are the elements of an array that sits in a structure field.
 - Array slots are told apart by the index variable. Two reads under different variables are

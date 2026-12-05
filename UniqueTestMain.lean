@@ -62,3 +62,7 @@ def main (args : List String) : IO Unit := do
   step "kept" (runKept n)
   step "stripped" (runStripped n)
   step "strippedBad" (runStrippedBad n)
+  step "parts" (Parts.runParts n)
+  step "useAliased" (Parts.useAliased n)
+  step "keepPair" (Parts.keepPair n)
+  step "useCountOf" (Parts.useCountOf n)

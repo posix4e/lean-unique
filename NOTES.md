@@ -209,6 +209,12 @@ as two built-in passes. What that showed:
   why: `xs.filter` (its empty result is the shared constant `#[]`, which is true), `List.toArray`
   (a constructor implemented in C, not in the table), `qsort` and `insertIdx!` (not yet
   understood).
+- **A function's result needs a verdict per constructor.** `if ok then .ok xs else .error "bad"`
+  has one branch that is a fresh object and one that is a hoisted constant. Judged as a whole the
+  result is shared, and a caller could never take `xs` back out unique. Summaries now say, for
+  each constructor the result can be, whether it is the caller's own and which fields it alone
+  holds; a `cases` in the caller settles which applies. This is what almost every function
+  returning `Except` needed.
 
 ## Design choices made here, and what they cost
 

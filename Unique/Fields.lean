@@ -30,6 +30,8 @@ structure Field where
   unique : Bool
   /-- The field's own constructor, when its type is a structure, so nested fields can be read. -/
   ctor? : Option Name
+  /-- The field's type is exactly the inductive type's parameter number `i`, as `fst : α` is. -/
+  tparam? : Option Nat := none
   deriving Inhabited
 
 /-- The constructor of the structure at the head of `type`, if it is one. -/
@@ -47,15 +49,22 @@ def ctorFields (ctor : Name) : CoreM (Array (Option Field)) := do
   for _ in [0:val.numParams] do
     if let .forallE _ _ body _ := type then type := body
   let mut slots : Array (Option Field) := #[]
+  let mut nth := 0
   for info in layout.fieldInfo do
     let .forallE name fieldType body _ := type | break
     if let .object slot _ := info then
       while slots.size ≤ slot do slots := slots.push none
+      -- Under `numParams + nth` binders, the type parameters are the outermost ones.
+      let tparam? := match fieldType.consumeMData with
+        | .bvar k => if k ≥ nth && k < nth + val.numParams then some (val.numParams + nth - 1 - k) else none
+        | _ => none
       slots := slots.set! slot (some {
         name
         unique := isMarkedUnique fieldType
-        ctor? := structCtor? env fieldType })
+        ctor? := structCtor? env fieldType
+        tparam? })
     type := body
+    nth := nth + 1
   return slots
 
 end Unique
