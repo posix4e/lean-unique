@@ -298,6 +298,19 @@ as two built-in passes. What that showed:
   early return carries one pair and is accepted. It was rewritten as a recursion, as the
   test next to it already had been. Nesting the promise is the next precision step with a real
   user waiting for it.
+- **Promises and conditions are paths now.** A field, then (constructor, field) steps. The loop
+  that silo-os's benchmark could not use is accepted: `for x in xs do if … then return …; c :=
+  c.push x`. Three things were needed beyond the paths themselves: values carry their type when
+  the compiler's typed form of the code has it, so a field two levels down gets its constructor;
+  call results get theirs from the callee's typed form; and a parameter passed straight on hands
+  on its caller's word, because the compiler wraps the loop helper in a `_boxed` variant that
+  only forwards its arguments.
+- **Knowing types fixed the root of the tenth hole, and hid its test.** With the row's type
+  known, `(cs[i]).buf` is read as the `@*` field it is. The conservative rule for an unknown
+  constructor then had no test left, which the mutation check reported; one with an array built
+  locally (no type to read) was added.
+- **Errors about generated loops can land on the wrong command** (see README, Limits). Found by
+  the hunters, which count errors by line.
 
 ## Design choices made here, and what they cost
 

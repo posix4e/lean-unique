@@ -78,3 +78,6 @@ def main (args : List String) : IO Unit := do
   step "popPush" (runPopPush n)
   step "heldPartHand" (runHeldPartHand n)
   step "heldOne" (runHeldOne n)
+  step "useNested" (Parts.useNested n)
+  step "useNestedTwice" (Parts.useNestedTwice n)
+  step "deepHeld" (Parts.deepHeld n)

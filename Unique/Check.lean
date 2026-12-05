@@ -97,6 +97,15 @@ structure Obj where
   shape : Shape := none
   /-- Why some field of this object, built here, is not held by it alone. -/
   fieldWhy : Option String := none
+  /-- What type the value has, when the compiler's typed form of the code says. It tells what a
+  field of it is built with, and what an array's elements are. -/
+  type? : Option Expr := none
+  /-- This object is our parameter number `i` (empty path) or sits inside it as it arrived, at
+  the end of this path of (constructor, field) steps. -/
+  paramPath : Option (Nat × List (Name × Nat)) := none
+  /-- `shape` lists every constructor the value can be. False for what a promise says of a
+  field's own fields, which speaks only of the constructors it names. -/
+  shapeTotal : Bool := true
   /-- Shared, but sitting in a slot its array promised to hold alone. While a variable holds it,
   the array's promise about its elements is off. -/
   promised : Bool := false
@@ -258,29 +267,51 @@ def settleCtor (o : Obj) : Obj :=
   | _, _ => o
 
 /--
-Whether `x`, if built with `ctor`, alone holds the object in field `slot`, and what that rests
-on. `x` must itself be ours and intact. A value known to be built some other way passes: the
-condition is only about `ctor`.
+What it rests on that, following `path` from object `id`, each object is held only by the one
+before it, in the field named; `none` if that is not known. A step whose object is known to be
+built with another constructor passes: the condition is only about the constructors named.
 -/
-def partOk (st : St) (x : FVarId) (ctor : Name) (slot : Nat) : Option (Array Dep) := do
+partial def partAt (st : St) (id : Nat) (path : List (Name × Nat)) : Option (Array Dep) :=
+  match path with
+  | [] => some #[]
+  | (ctor, slot) :: rest =>
+    let o := st.getObj id
+    let promised (cs : Array CtorShape) : Option (Array Dep) :=
+      match cs.find? (·.ctor == ctor) with
+      | none => if o.shapeTotal then some #[] else none       -- never built with `ctor`
+      | some c =>
+        let whole : Path := (slot, rest)
+        (whole :: whole.prefixes).foldlM (init := #[]) fun acc q =>
+          (c.slots.find? (·.1 == q)).map fun (_, ds) => unionDep acc ds
+    match o.ctor? with
+    | some c =>
+      if c != ctor then some #[]
+      else match o.fields.lookup slot with
+        | some cid =>
+          if st.cleanChild id cid then (st.partAt cid rest).map (unionDep (st.getObj cid).deps) else none
+        | none =>
+          match o.paramPath with
+          | some (i, p) => some (arrived i p)
+          | none => o.shape.bind promised
+    | none =>
+      -- Built with we do not know what, and nothing read out of it. A parameter passed along
+      -- as it came (a wrapper does this) hands on its caller's word, which names the constructor.
+      if !o.fields.isEmpty then none
+      else match o.paramPath with
+        | some (i, p) => some (arrived i p)
+        | none => o.shape.bind promised
+where
+  /-- Inside our own parameter, nothing on `path` read: it is as our caller handed it over. -/
+  arrived (i : Nat) (p : List (Name × Nat)) : Array Dep :=
+    (List.range path.length).foldl (init := #[]) fun acc k =>
+      insertDep acc { param := i, part := p ++ path.take (k + 1) }
+
+/-- `partAt` from `x`, which must itself be ours and intact. -/
+def partOk (st : St) (x : FVarId) (path : List (Name × Nat)) : Option (Array Dep) := do
   let id ← st.objOf[x]?
   let o := st.getObj id
   guard (o.ext == .none && st.intact o x)
-  let promised (cs : Array CtorShape) : Option (Array Dep) :=
-    match cs.find? (·.ctor == ctor) with
-    | none => some #[]            -- never built with `ctor`
-    | some c => (c.slots.find? (·.1 == slot)).map fun (_, ds) => unionDep o.deps ds
-  match o.ctor? with
-  | some c =>
-    if c != ctor then some #[]
-    else match o.fields.lookup slot with
-      | some cid => if st.cleanChild id cid then some (unionDep o.deps (st.getObj cid).deps) else none
-      | none =>
-        match o.param? with
-        -- Our own parameter, that field never read: it is as our caller handed it over.
-        | some i => some (insertDep o.deps { param := i, part := some (ctor, slot) })
-        | none => o.shape.bind promised
-  | none => if o.fields.isEmpty then o.shape.bind promised else none
+  (st.partAt id path).map (unionDep o.deps)
 
 def depsOf (st : St) (x : FVarId) : Array Dep := (st.obj? x).map (·.deps) |>.getD #[]
 
@@ -328,7 +359,7 @@ def canon (st : St) (roots : Array FVarId) : String := Id.run do
     let slots := sortNames (o.slots.map fun (x, id) => (toString x.name, n id))
     let flawed := (o.flawed.map (toString ·.name)).toArray.qsort (· < ·)
     let closure := o.closure?.map fun (f, caps) => (f, caps.map fun (c : Option Nat) => c.map n)
-    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}/{o.promised}/{o.strays.map n}"
+    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}/{o.promised}/{o.strays.map n}/{o.type?}/{o.paramPath}/{o.shapeTotal}"
   return out ++ s!"~{st.pending.bind (number[·]?)}"
 
 end St
@@ -645,7 +676,9 @@ private def bindResult (st : St) (x : FVarId) (f : Name) (callee : Callee) (args
   let kept (ds : Array Dep) : Option (Array Dep) := if ds.all args.holds then some (rests ds) else none
   let shape : Shape := callee.summary.resultShape.map fun cs => cs.map fun c =>
     match c.own.bind kept with
-    | some own => { c with own := some own, slots := c.slots.filterMap fun (slot, ds) => (kept ds).map ((slot, ·)) }
+    | some own =>
+      let slots := c.slots.filterMap fun (q, ds) => (kept ds).map ((q, ·))
+      { c with own := some own, slots := slots.filter fun (q, _) => q.prefixes.all fun r => slots.any (·.1 == r) }
     | none => { c with own := none, slots := #[] }
   -- Not the caller's own in general, but perhaps when built with a particular constructor.
   let orUnsure (w : String) : Obj :=
@@ -701,7 +734,7 @@ private def applyClosure (st : St) (k : FVarId) (fn : Name) (caps : Array (Optio
   let facts : ArgFacts := {
     var := fun _ => none
     holds := fun d =>
-      if d.part.isSome then false     -- a field of something a closure holds: not followed
+      if !d.part.isEmpty then false     -- a field of something a closure holds: not followed
       else if d.param < caps.size then
         if d.elems then ((cap d.param).bind fun c => if c.flawed.isEmpty then c.elems else none).isSome
         else (cap d.param).isSome
@@ -769,16 +802,16 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
   let facts : ArgFacts := {
     var := argVar
     holds := fun d => match d.part with
-      | some (ctor, slot) => ((argVar d.param).bind (st.partOk · ctor slot)).isSome
-      | none => if d.elems then (elemsOf[d.param]?.join).isSome else excl[d.param]?.getD false
+      | _ :: _ => ((argVar d.param).bind (st.partOk · d.part)).isSome
+      | [] => if d.elems then (elemsOf[d.param]?.join).isSome else excl[d.param]?.getD false
     rests := fun d => match d.part with
-      | some (ctor, slot) => ((argVar d.param).bind (st.partOk · ctor slot)).getD #[]
-      | none => if d.elems then (elemsOf[d.param]?.join).getD #[] else depsOf[d.param]?.getD #[] }
+      | _ :: _ => ((argVar d.param).bind (st.partOk · d.part)).getD #[]
+      | [] => if d.elems then (elemsOf[d.param]?.join).getD #[] else depsOf[d.param]?.getD #[] }
   for r in callee.summary.requires do
     if let some a := argVar r.param then
       if facts.holds r.dep then
         requireDeps (facts.rests r.dep) r.tag (r.via || (st.obj? a).any (!·.origin.isEmpty))
-      else if let some (ctor, slot) := r.part then
+      else if let some (ctor, slot) := r.part.getLast? then
         let field := ((← ctorFields ctor)[slot]?.join.map (·.name.eraseMacroScopes)).getD `it
         addError s!"{r.tag} part {← nameOf a}"
           s!"{describeTag r.tag}, which here is field `{field}` of {← nameOf a}, but nothing says {← nameOf a} alone holds that field"
@@ -840,7 +873,12 @@ private def call (st : St) (x : FVarId) (type : Expr) (f : Name) (args : Array (
   let env ← getEnv
   let base := if f.isStr && f.getString! == "_redArg" then f.getPrefix else f
   let ctor? := (env.find? base).bind fun info => structCtor? env (resultType info.type)
-  return st.modifyObj x fun o => St.settleCtor { o with ctor? := o.ctor? <|> ctor? }
+  -- And what type it has, from the compiler's typed form of `f`, so its fields' fields can be read.
+  let type? ← match ← getMonoDecl? f with
+    | some d => let t := resultType d.type; pure (if t.hasLooseBVars then none else some t)
+    | none => pure none
+  let ctor? := ctor? <|> type?.bind (structCtor? env)
+  return st.modifyObj x fun o => St.settleCtor { o with ctor? := o.ctor? <|> ctor?, type? := o.type? <|> type? }
 
 /--
 After an update that is in place when the array is unique and a copy when it is not, the result is
@@ -905,6 +943,13 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
         | none =>
           let clause := if a.elemsWhy.isEmpty then "nothing says its elements are unique" else a.elemsWhy
           { parent := some aid, ext := .shared s!"{element} {clause}" }
+    -- What an element is built with, when the array's type is known: its fields can then be
+    -- read against their own contracts.
+    let env ← getEnv
+    let elemType? := a.type?.bind fun t =>
+      let t := t.consumeMData
+      if t.isAppOfArity ``Array 1 then some t.appArg! else none
+    let child := { child with type? := elemType?, ctor? := elemType?.bind (structCtor? env) }
     let cid := st.next
     st := hold (st.newObj x child)
     if let some k := key? then
@@ -1021,7 +1066,7 @@ private def project (st : St) (x : FVarId) (slot : Nat) (y : FVarId) : M St := d
   let some pid := st.objOf[y]? | return st.newObj x { ext := .shared s!"it is a field of {yName}" }
   -- A result that can only be one constructor with fields is that constructor: it has a field.
   let st := st.modifyId pid fun p => match p.ctor?, p.shape with
-    | none, some #[c] => St.settleCtor { p with ctor? := some c.ctor }
+    | none, some #[c] => if p.shapeTotal then St.settleCtor { p with ctor? := some c.ctor } else p
     | _, _ => p
   let parent := st.getObj pid
   -- The same field read twice is the same object.
@@ -1032,36 +1077,54 @@ private def project (st : St) (x : FVarId) (slot : Nat) (y : FVarId) : M St := d
     | none => pure none
   -- What the function that returned `y` promised about this field, if `y` is known to be built
   -- with the constructor the promise is about.
-  let promised? : Option (Array Dep) := do
+  let entry? : Option CtorShape := do
     let ctor ← parent.ctor?
-    let c ← (← parent.shape).find? (·.ctor == ctor)
     guard (parent.ext == .none)
-    (← c.slots.find? (·.1 == slot)).2
+    (← parent.shape).find? (·.ctor == ctor)
+  let promised? : Option (Array Dep) := do (← (← entry?).slots.find? (·.1 == (slot, []))).2
+  -- What the same promise says of this field's own fields, by the constructor it would be.
+  let inner : Shape := entry?.bind fun c =>
+    let deeper := c.slots.filterMap fun ((s, steps), ds) =>
+      match steps with
+      | (c', s') :: rest => if s == slot then some (c', ((s', rest), ds)) else none
+      | [] => none
+    if deeper.isEmpty then none
+    else some <| deeper.foldl (init := #[]) fun acc (c', q) =>
+      match acc.findIdx? (·.ctor == c') with
+      | some k => acc.modify k fun e => { e with slots := e.slots.push q }
+      | none => acc.push { ctor := c', own := some #[], slots := #[q] }
+  let env ← getEnv
+  let childType? := field?.bind (·.typeIn parent.type?)
+  let childCtor? := (field?.bind (·.ctor?)) <|> childType?.bind (structCtor? env)
   -- The function that returned `y` never returns this constructor, as far as is known so far:
   -- this code is not reached, and anything may be said of it.
   let promised? := promised? <|> do
     let ctor ← parent.ctor?
     let cs ← parent.shape
-    guard (parent.ext == .none && !cs.any (·.ctor == ctor))
+    guard (parent.ext == .none && parent.shapeTotal && !cs.any (·.ctor == ctor))
     some #[]
   let child : Obj := match field? with
     | some field =>
       let field := { field with name := field.name.eraseMacroScopes }
       if field.unique then
-        { parent := some pid, deps := parent.deps, ctor? := field.ctor?
+        { parent := some pid, deps := parent.deps, ctor? := childCtor?, type? := childType?
           origin := s!"field `{field.name}` of {yName}" }
       else if let some ds := promised? then
-        { parent := some pid, deps := unionDep parent.deps ds, ctor? := field.ctor?, loose := true
+        { parent := some pid, deps := unionDep parent.deps ds, ctor? := childCtor?, type? := childType?
+          loose := true, shape := inner, shapeTotal := false
           origin := s!"field `{field.name}` of {yName}" }
-      else if let (some i, some ctor) := (parent.param?, parent.ctor?) then
-        -- A field of our own parameter. Whether the parameter alone held it is our caller's to
-        -- say: assume it, and record that whatever follows rests on it.
-        { parent := some pid, ctor? := field.ctor?, loose := true
-          deps := insertDep parent.deps { param := i, part := some (ctor, slot) }
+      else if let (some (i, path), some ctor) := (parent.paramPath, parent.ctor?) then
+        -- A field of our own parameter, or of something inside it as it arrived. Whether that
+        -- alone held it is our caller's to say: assume it, and record that whatever follows
+        -- rests on it.
+        let here := path ++ [(ctor, slot)]
+        { parent := some pid, ctor? := childCtor?, type? := childType?, loose := true
+          deps := insertDep parent.deps { param := i, part := here }
+          paramPath := some (i, here)
           origin := s!"field `{field.name}` of {yName}" }
       else
         let w := s!"it is field `{field.name}` of {yName}, and `{field.name}` is not marked `@*`"
-        { parent := some pid, ext := .shared w, ctor? := field.ctor? }
+        { parent := some pid, ext := .shared w, ctor? := childCtor?, type? := childType? }
     | none =>
       let w := match parent.ext with
         | .shared w => s!"it is part of a value that is not unique: {w}"
@@ -1176,6 +1239,52 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
   | .box .. => return fresh st
   | _ => return st
 
+/--
+What object `id` can promise about its fields, and theirs, down to `fuel` further levels: each
+path whose object is held only by the one before it, with nothing taken out and kept. Three
+sources: fields we saw filled or read and that are clean; what the function it came from promised
+of fields we never read; and, for a parameter or something inside one as it arrived, the fields
+never read, which are as the caller handed them over.
+-/
+private partial def promisedParts (st : St) (id : Nat) (fuel : Nat) : M (Array (Path × Array Dep)) := do
+  let o := st.getObj id
+  let some ctor := o.ctor? | return #[]
+  let mut out : Array (Path × Array Dep) := #[]
+  for (slot, cid) in o.fields do
+    if st.cleanChild id cid then
+      let c := st.getObj cid
+      out := out.push ((slot, []), c.deps)
+      if fuel > 0 then
+        if let some cc := c.ctor? then
+          for ((s, rest), ds) in ← promisedParts st cid (fuel - 1) do
+            out := out.push ((slot, (cc, s) :: rest), ds)
+  if let some entry := o.shape.bind (·.find? (·.ctor == ctor)) then
+    for (q, ds) in entry.slots do
+      if (o.fields.lookup q.1).isNone then out := out.push (q, ds)
+  if let some (i, path) := o.paramPath then
+    let env ← getEnv
+    let fields ← ctorFields ctor
+    for slot in [0:fields.size] do
+      let some field := fields[slot]! | continue
+      unless (o.fields.lookup slot).isNone do continue
+      out := out ++ (← arrived env i (path ++ [(ctor, slot)]) (field.typeIn o.type?) fuel).map
+        fun (steps, ds) => ((slot, steps), unionDep o.deps ds)
+  return out
+where
+  /-- The untouched inside of a parameter at `here`, as paths from there, each with the one
+  condition it rests on. -/
+  arrived (env : Environment) (i : Nat) (here : List (Name × Nat)) (type? : Option Expr) (fuel : Nat) :
+      M (Array (List (Name × Nat) × Array Dep)) := do
+    let mut out := #[([], #[{ param := i, part := here }])]
+    let some cc := type?.bind (structCtor? env) | return out
+    if fuel == 0 then return out
+    let fields ← ctorFields cc
+    for slot in [0:fields.size] do
+      let some field := fields[slot]! | continue
+      for (steps, ds) in ← arrived env i (here ++ [(cc, slot)]) (field.typeIn type?) (fuel - 1) do
+        out := out.push ((cc, slot) :: steps, ds)
+    return out
+
 private def ret (st : St) (x : FVarId) : M Unit := do
   -- Returning something still held in a field or slot leaves its holder without it to itself.
   if let some id := st.objOf[x]? then discard <| taint st id "part of it was returned"
@@ -1194,38 +1303,23 @@ private def ret (st : St) (x : FVarId) : M Unit := do
       | .none => if st.intact o x then .tracked o.deps #[] elems else .shared
   -- What this value promises about its fields. A promise is made only for a field this value
   -- alone holds, with nothing taken out of it and kept: the rule for the value itself, one level in.
-  -- A parameter returned as it came: each field never read is as the caller handed it over.
-  let asArrived : Array (Nat × Array Dep) ← match st.obj? x with
-    | some o => match o.param?, o.ctor? with
-      | some i, some ctor => do
-        let fields ← ctorFields ctor
-        pure <| (Array.range fields.size).filterMap fun slot =>
-          if fields[slot]!.isSome && (o.fields.lookup slot).isNone then
-            some (slot, insertDep o.deps { param := i, part := some (ctor, slot) })
-          else none
-      | _, _ => pure #[]
+  let parts ← match st.objOf[x]? with
+    | some id => promisedParts st id 3
     | none => pure #[]
   let shape : Shape := match st.objOf[x]? with
     | none => some #[]            -- not an object: it has no fields to ask about
     | some id =>
       let o := st.getObj id
       let ours := o.ext == .none && st.intact o x
-      let seen (slot : Nat) (cid : Nat) : Option (Nat × Array Dep) :=
-        if st.cleanChild id cid then some (slot, (st.getObj cid).deps) else none
-      let untouched (c : CtorShape) : CtorShape :=
-        { c with slots := c.slots.filter fun (slot, _) => (o.fields.lookup slot).isNone }
       -- The result of a call, handed on with nothing read out of it: whatever its function said.
-      let handedOn := ours && o.fields.isEmpty && o.param?.isNone && o.shape.isSome
+      let handedOn := ours && o.fields.isEmpty && o.paramPath.isNone && o.shape.isSome && o.shapeTotal
       match (if handedOn then none else o.ctor?) with
       | some ctor =>
-        if ours then
-          let mine := o.fields.toArray.filterMap fun (slot, cid) => seen slot cid
-          let theirs := ((o.shape.bind (·.find? (·.ctor == ctor))).map (untouched · |>.slots)).getD #[]
-          some #[{ ctor, own := some o.deps, slots := (mine ++ theirs ++ asArrived).qsort (·.1 < ·.1) }]
+        if ours then some #[{ ctor, own := some o.deps, slots := parts.qsort (·.1.lt ·.1) }]
         else some #[{ ctor }]
       | none =>
         -- Whatever the function it came from said, if it comes to us and leaves untouched.
-        if !o.fields.isEmpty then none
+        if !o.fields.isEmpty || !o.shapeTotal then none
         else if ours then o.shape.map (·.map fun c => { c with own := c.own.map (unionDep o.deps) })
         else match o.ext with
           | .unsure _ => if st.intact o x then o.shape else none
@@ -1308,8 +1402,10 @@ private def analyzeDecl (decl : Decl .impure) (ctx : Ctx) : CompilerM Acc := do
       -- dependency into a requirement on our callers.
       let elems := some #[{ param := i, elems := true }]
       st := st.newObj p.fvarId <|
-        if p.borrow then { ext := .borrowed i, ctor?, elems, param? := some i }
-        else { holders := [(p.fvarId, 1)], deps := #[{ param := i }], ctor?, elems, param? := some i }
+        let type? := monoTypes[i]?
+        let paramPath := some (i, [])
+        if p.borrow then { ext := .borrowed i, ctor?, elems, param? := some i, type?, paramPath }
+        else { holders := [(p.fvarId, 1)], deps := #[{ param := i }], ctor?, elems, param? := some i, type?, paramPath }
   let (_, acc) ← (go st body).run { ctx with constant := decl.params.isEmpty } |>.run {}
   return acc
 
@@ -1341,17 +1437,17 @@ private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract
   let shapeDeps := (s.resultShape.getD #[]).flatMap fun c =>
     c.own.getD #[] ++ c.slots.flatMap (·.2)
   for dep in s.requires.map (·.dep) ++ resultDeps ++ shapeDeps do
-    if let some (ctor, slot) := dep.part then
+    if let [(ctor, slot)] := dep.part then
       if let some j := ((← ctorFields ctor)[slot]?.join).bind (·.tparam?) then
         if (contract.paramArgs[dep.param]?.bind (·[j]?)).getD false then marked := marked.push dep
   let declared (dep : Dep) : Bool :=
-    if dep.part.isSome then marked.contains dep
+    if !dep.part.isEmpty then marked.contains dep
     else if dep.elems then contract.elemParams[dep.param]?.getD false
     else (contract.params[dep.param]?.map (·.2)).getD false
   for r in s.requires do
     unless declared r.dep do
       ok := false
-      if let some (ctor, slot) := r.part then
+      if let some (ctor, slot) := r.part.getLast? then
         let field? := (← ctorFields ctor)[slot]?.join
         let name := (field?.map (·.name.eraseMacroScopes)).getD `it
         let fix := if (field?.bind (·.tparam?)).isSome then s!"the type of `{label r.param}` does not mark that field `@*`"
@@ -1395,7 +1491,7 @@ private def checkContract (d : Decl .impure) (s : Summary) (acc : Acc) (contract
           let kept? : Option (Array Dep) := match entry? with
             | some (some c) => do
               let own ← c.own
-              unionDep own (← c.slots.find? (·.1 == slot)).2
+              unionDep own (← c.slots.find? (·.1 == (slot, []))).2
             | some none => some #[]         -- the result is never built with this constructor
             | none => none
           match kept? with

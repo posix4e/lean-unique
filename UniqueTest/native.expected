@@ -124,3 +124,8 @@ shared RC uniq:bumpCall/xs
 heldPartHand 5
 shared RC uniq:bumpCall/xs
 heldOne 5
+useNested 6
+shared RC uniq:bumpCall/xs
+useNestedTwice 6
+shared RC uniq:Parts.CounterL.push/c
+deepHeld 6

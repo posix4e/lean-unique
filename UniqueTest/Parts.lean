@@ -183,15 +183,101 @@ def keepPair (n : Nat) : Nat :=
 
 @[noinline] def nested (n : Nat) : (Array Nat × Array Nat) × Array Nat := (twoArrays n, mk n)
 
--- Promises go one level in. A pair inside a pair is the caller's own; its halves are not known.
-/--
-error: `bumpCall` needs `xs` to be unique, but it is a field of `fst`
--/
+-- A pair inside a pair: promises are followed further in than one level.
 #guard_msgs in
 def useNested (n : Nat) : Nat :=
   let r := nested n
   let p := r.1
   (bumpCall p.1 0).size + r.2.size
+
+/-- info: 6 -/
+#guard_msgs in
+#eval useNested 3
+
+@[noinline] def nestedTwice (n : Nat) : (Array Nat × Array Nat) × Array Nat :=
+  let xs := mk n
+  ((xs, mk (n + 1)), xs)
+
+-- The same shape with one array in two places, one of them two levels down.
+/--
+error: `bumpCall` needs `xs` to be unique, but it is field `fst` of `fst`, and `fst` is not marked `@*`
+-/
+#guard_msgs in
+def useNestedTwice (n : Nat) : Nat :=
+  let r := nestedTwice n
+  let p := r.1
+  (bumpCall p.1 0).size + r.2.size
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 6
+-/
+#guard_msgs in
+#eval useNestedTwice 3
+
+structure CounterL where
+  buf : @* Array Nat
+  n : Nat
+
+@[noinline] def CounterL.push (c : @* CounterL) (v : Nat) : @* CounterL :=
+  { c with buf := c.buf.push v, n := c.n + 1 }
+
+/-- A `for` loop that returns early carries its variables two constructors down. -/
+@[noinline] def loopEarly (xs : @& Array Nat) (n : Nat) : Nat := Id.run do
+  let mut c : CounterL := { buf := Array.mkEmpty n, n := 0 }
+  let mut total := 0
+  for x in xs do
+    if x == 99 then return 0
+    c := c.push x
+    total := total + x
+  return c.n + total
+
+/-- info: 9 -/
+#guard_msgs in
+#eval loopEarly (mk 0 |>.push 1 |>.push 2 |>.push 3) 4
+
+@[noinline] def nOf (c : CounterL) : Nat := c.n
+
+/-- The loop's shape written out: the counter sits two constructors down in the state. -/
+@[noinline] def deepStep (k : Nat) (b : Option Nat × (CounterL × Nat)) : Option Nat × (CounterL × Nat) :=
+  match k with
+  | 0 => b
+  | k + 1 => deepStep k (none, (b.2.1.push k, b.2.2 + k))
+
+-- The counter is taken out of the state and kept, two levels down, and the state handed on.
+/--
+error: `Parts.CounterL.push` needs `c` to be unique, which here is field `fst` of `b`, but nothing says `b` alone holds that field
+-/
+#guard_msgs in
+def deepHeld (n : Nat) : Nat :=
+  let c : CounterL := { buf := Array.mkEmpty n, n := 0 }
+  let b : Option Nat × (CounterL × Nat) := (none, (c, n))
+  let kept := b.2.1
+  let r := deepStep 3 b
+  r.2.2 + nOf kept
+
+/--
+info: shared RC uniq:Parts.CounterL.push/c
+---
+info: 6
+-/
+#guard_msgs in
+#eval deepHeld 3
+
+-- The same loop starting from a counter whose buffer something else holds.
+/--
+error: `Parts.CounterL.push` needs `c` to be unique, which here is field `fst` of an intermediate value, but nothing says an intermediate value alone holds that field
+-/
+#guard_msgs in
+def loopEarlyShared (xs : @& Array Nat) (s : Array Nat) : Nat := Id.run do
+  let mut c : CounterL := { buf := s, n := 0 }
+  let mut total := 0
+  for x in xs do
+    if x == 99 then return 0
+    c := c.push x
+    total := total + x
+  return c.n + total + s.size
 
 @[noinline] def countOf (xs : Array Nat) : Nat × Array Nat := (xs.size, xs)
 
@@ -281,14 +367,16 @@ def lateMatch (n : Nat) : Nat :=
 info: shared RC uniq:Parts.takeFst/result
 shared RC uniq:bumpCall/xs
 ---
-info: 6-/
+info: 6
+-/
 #guard_msgs in
 #eval useTakeShared 3
 
 /--
 info: shared RC uniq:bumpCall/xs
 ---
-info: 10-/
+info: 10
+-/
 #guard_msgs in
 #eval useSplitShared 3
 
@@ -296,7 +384,8 @@ info: 10-/
 /--
 info: shared RC uniq:bumpCall/xs
 ---
-info: 9-/
+info: 9
+-/
 #guard_msgs in
 #eval useCountOf 3
 

@@ -29,15 +29,16 @@ that it was an array whose elements were each held by it alone.
 structure Dep where
   param : Nat
   elems : Bool := false
-  /-- `some (ctor, slot)`: that, if it was built with `ctor`, it alone held the object in that
-  field. Nothing about a parameter built some other way. -/
-  part : Option (Name × Nat) := none
+  /-- A path of (constructor, field) steps into the parameter, when not empty: that the object
+  at the end of it was held only by the object one step before, in that field. Nothing if some
+  object along the way was built with another constructor. -/
+  part : List (Name × Nat) := []
   deriving Inhabited, BEq, Repr
 
 private def Dep.key (d : Dep) : Nat × Nat × String :=
   (d.param, match d.part with
-    | none => if d.elems then (1, "") else (0, "")
-    | some (c, slot) => (2 + slot, c.toString))
+    | [] => if d.elems then (1, "") else (0, "")
+    | path => (2, toString path))
 
 def Dep.lt (a b : Dep) : Bool :=
   let (p, k, s) := a.key
@@ -53,7 +54,7 @@ def unionDep (xs ys : Array Dep) : Array Dep := ys.foldl insertDep xs
 structure Requirement where
   param : Nat
   elems : Bool := false
-  part : Option (Name × Nat) := none
+  part : List (Name × Nat) := []
   tag : String
   /-- The value under the contract is not the parameter itself but something taken out of it. -/
   via : Bool := false
@@ -86,15 +87,25 @@ def Result.join : Result → Result → Result
     .tracked (unionDep d d') (unionNat a a') elems
   | _, _ => .shared
 
+/-- A field of a value, then (constructor, field) steps further in. -/
+abbrev Path := Nat × List (Name × Nat)
+
+def Path.lt (a b : Path) : Bool := a.1 < b.1 || (a.1 == b.1 && toString a.2 < toString b.2)
+
+/-- Every path that must be promised for `p` to mean anything: the shorter ones. -/
+def Path.prefixes (p : Path) : List Path := (List.range p.2.length).map fun k => (p.1, p.2.take k)
+
 /--
 What a function promises about a result built with constructor `ctor`. `own`: the caller holds
 the only reference to it, provided these conditions held of the arguments. `slots`: then the object
-in each listed `oproj` slot is held by the result alone, under the conditions beside it.
+at the end of each listed path is held only by the object one step before it, under the
+conditions beside it. A path is a field of the result and then (constructor, field) steps; one is
+listed only if every shorter one is.
 -/
 structure CtorShape where
   ctor : Name
   own : Option (Array Dep) := none
-  slots : Array (Nat × Array Dep) := #[]
+  slots : Array (Path × Array Dep) := #[]
   deriving Inhabited, BEq, Repr
 
 /--
@@ -106,8 +117,10 @@ whenever it is `ok`.
 -/
 abbrev Shape := Option (Array CtorShape)
 
-private def joinSlots (xs ys : Array (Nat × Array Dep)) : Array (Nat × Array Dep) :=
-  xs.filterMap fun (slot, ds) => (ys.find? (·.1 == slot)).map fun (_, ds') => (slot, unionDep ds ds')
+private def joinSlots (xs ys : Array (Path × Array Dep)) : Array (Path × Array Dep) :=
+  let both := xs.filterMap fun (p, ds) => (ys.find? (·.1 == p)).map fun (_, ds') => (p, unionDep ds ds')
+  -- A path one side dropped takes the longer ones through it with it.
+  both.filter fun (p, _) => p.prefixes.all fun q => both.any (·.1 == q)
 
 def Shape.join : Shape → Shape → Shape
   | some xs, some ys =>

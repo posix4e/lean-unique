@@ -28,6 +28,9 @@ structure BoxF where
 @[noinline] def otherF (c : BoxF) : Array Nat := c.other
 @[noinline] def pushF (c : @* BoxF) : @* BoxF := { c with buf := c.buf.push 1 }
 @[noinline] def boxF (n : Nat) : BoxF := { buf := mk (n + 6), other := mk (n + 7) }
+@[noinline] def nestF (p : Array Nat × Array Nat) (xs : Array Nat) : (Array Nat × Array Nat) × Array Nat := (p, xs)
+@[noinline] def unnestF (q : (Array Nat × Array Nat) × Array Nat) : Array Nat × Array Nat := q.1
+@[noinline] def nestIdF (q : (Array Nat × Array Nat) × Array Nat) : (Array Nat × Array Nat) × Array Nat := q
 '''
 def gen(k):
     lines=[]; arrs=['s']; depth=0; fresh=[0]
@@ -46,7 +49,7 @@ def gen(k):
     lines.append('  let p := '+random.choice(['pairFresh n','pairTwice n','pairWith s n','pairFresh (n + 1)']))
     for _ in range(random.randint(1,4)):
         ind='  '*(depth+1)
-        op=random.choice(['name','name','setbuf','setother','newpair','pswap','pid','pdup','choose','opt','pushc','destruct'])
+        op=random.choice(['name','name','setbuf','setother','newpair','pswap','pid','pdup','choose','opt','pushc','destruct','nest','nest','nestfn','loop'])
         if op=='name':
             v=nv(); lines.append(f'{ind}let {v} := {expr()}'); arrs.append(v)
         elif op=='setbuf': lines.append(f'{ind}let c := {{ c with buf := {expr()} }}')
@@ -61,6 +64,34 @@ def gen(k):
         elif op=='destruct':
             v=nv(); w=nv(); lines.append(f'{ind}let ({v}, {w}) := p'); arrs+= [v,w]
             lines.append(f'{ind}let p := ({random.choice([v,w,expr()])}, {random.choice([v,w,expr()])})')
+        elif op=='nest':
+            # a pair of pairs, built here, then taken apart again
+            v=nv(); w=nv(); x=nv()
+            lines.append(f'{ind}let q := (p, {expr()})')
+            if random.random()<0.5: lines.append(f'{ind}let q := nestIdF q')
+            lines.append(f'{ind}let {v} := q.1.1')
+            lines.append(f'{ind}let {w} := q.1.2')
+            lines.append(f'{ind}let {x} := q.2')
+            lines.append(f'{ind}let p := ({random.choice([v,w,x])}, {random.choice([v,w,x,expr()])})')
+            arrs+=[v,w,x]
+        elif op=='nestfn':
+            v=nv()
+            lines.append(f'{ind}let q := nestF p {expr()}')
+            lines.append(f'{ind}let {v} := q.2')
+            lines.append(f'{ind}let p := {random.choice(["unnestF q","q.1","(q.1.2, q.1.1)"])}')
+            arrs.append(v)
+        elif op=='loop':
+            # a `for` loop that returns early carries the box two constructors down
+            v=nv()
+            lines.append(f'{ind}let (c, {v}) := Id.run do')
+            lines.append(f'{ind}  let mut c := c')
+            lines.append(f'{ind}  let mut acc := {expr()}')
+            lines.append(f'{ind}  for x in s do')
+            lines.append(f'{ind}    if x == 99 then return (c, acc)')
+            lines.append(f'{ind}    c := {random.choice(["pushF c","{ c with buf := c.buf.push x }","{ c with buf := acc }","{ c with other := acc }"])}')
+            lines.append(f'{ind}    acc := {random.choice(["acc.push x","acc","c.other","c.buf"])}')
+            lines.append(f'{ind}  return (c, acc)')
+            arrs.append(v)
         elif op=='opt':
             v=nv(); src=random.choice([f'optOf {expr()} flag', 'optFresh n flag', f'optOf {expr()} true'])
             lines.append(f'{ind}match {src} with\n{ind}| none => 0\n{ind}| some {v} =>'); depth+=1; arrs.append(v)

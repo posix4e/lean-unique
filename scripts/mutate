@@ -59,6 +59,8 @@
 #                   so its array keeps its promise (expected errors in Elements.lean go missing)
 #   flawed slot under another name -> a slot set to a shared value is forgotten when read under
 #                   a different index variable (an expected error in Elements.lean goes missing)
+#   deeper links assumed -> a value two fields down is taken to be held by its holder alone
+#                   once the first field is (an expected error in Parts.lean goes missing)
 #   errors on the declaration -> errors are not placed at all (every position in Positions.lean changes)
 set -e
 cd "$(dirname "$0")/.."
@@ -116,8 +118,9 @@ mutate "distrusted rows forgotten" "      if !c.promised then none" "      if tr
 mutate "unknown fields are nobody's" "      { parent := some pid, ext := .shared w, promised := true, origin := s!\"a field of {yName}\" }" "      { parent := some pid, ext := .shared w }"
 mutate "parts of distrusted rows forgotten" "      else if c.holders.isEmpty then st.heldChild? c    -- a part of it may be held all the same" "      else if c.holders.isEmpty then none"
 mutate "flawed slot under another name" "      else if !a.flawed.isEmpty then" "      else if false then"
-mutate "parameter fields assumed" "      | some (ctor, slot) => ((argVar d.param).bind (st.partOk · ctor slot)).isSome" "      | some _ => true"
-mutate "any field may be relied on" "if dep.part.isSome then marked.contains dep" "if dep.part.isSome then true"
+mutate "deeper links assumed" "          if st.cleanChild id cid then (st.partAt cid rest).map (unionDep (st.getObj cid).deps) else none" "          if st.cleanChild id cid then some (st.getObj cid).deps else none"
+mutate "parameter fields assumed" "      | _ :: _ => ((argVar d.param).bind (st.partOk · d.part)).isSome" "      | _ :: _ => true"
+mutate "any field may be relied on" "if !dep.part.isEmpty then marked.contains dep" "if !dep.part.isEmpty then true"
 
 cp "$backup" "$file"
 file=Unique/Summary.lean

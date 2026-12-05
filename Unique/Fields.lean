@@ -32,7 +32,15 @@ structure Field where
   ctor? : Option Name
   /-- The field's type is exactly the inductive type's parameter number `i`, as `fst : α` is. -/
   tparam? : Option Nat := none
+  /-- The field's type, when it does not depend on the type's parameters. -/
+  type? : Option Expr := none
   deriving Inhabited
+
+/-- The type of a field of a value of type `parent?`, when it can be worked out. -/
+def Field.typeIn (field : Field) (parent? : Option Expr) : Option Expr :=
+  match field.tparam? with
+  | some j => parent?.bind fun t => t.consumeMData.getAppArgs[j]?
+  | none => field.type?
 
 /-- The constructor of the structure at the head of `type`, if it is one. -/
 def structCtor? (env : Environment) (type : Expr) : Option Name :=
@@ -62,7 +70,8 @@ def ctorFields (ctor : Name) : CoreM (Array (Option Field)) := do
         name
         unique := isMarkedUnique fieldType
         ctor? := structCtor? env fieldType
-        tparam? })
+        tparam?
+        type? := if fieldType.hasLooseBVars then none else some fieldType.consumeMData })
     type := body
     nth := nth + 1
   return slots

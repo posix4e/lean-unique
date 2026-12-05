@@ -273,7 +273,8 @@ def heldTwo (xss : @* Array (@* Array Nat)) (i j : Nat) (hi : i < xss.size) (hj 
 /--
 info: shared RC uniq:bump/xs
 ---
-info: 11-/
+info: 11
+-/
 #guard_msgs in
 #eval runHeldTwo 3
 
@@ -326,7 +327,8 @@ def storedThenTwo (xss : @* Array (@* Array Nat)) (i j : Nat) : Nat :=
 /--
 info: shared RC uniq:bump/xs
 ---
-info: 18-/
+info: 18
+-/
 #guard_msgs in
 #eval runStoredThenTwo 3
 
@@ -353,7 +355,8 @@ def overwrittenThenTwo (xss : @* Array (@* Array Nat)) (i j : Nat) : Nat :=
 /--
 info: shared RC uniq:bump/xs
 ---
-info: 22-/
+info: 22
+-/
 #guard_msgs in
 #eval runOverwrittenThenTwo 3
 
@@ -401,7 +404,8 @@ def heldAcrossSwap (xss : @* Array (@* Array Nat)) (i j : Nat) : Nat :=
 /--
 info: shared RC uniq:bump/xs
 ---
-info: 6-/
+info: 6
+-/
 #guard_msgs in
 #eval runHeldAcrossSwap 3
 
@@ -435,7 +439,8 @@ def heldPart (cs : @* Array (@* CounterP)) (i j : Nat) (hi : i < cs.size) (hj : 
 /--
 info: shared RC uniq:bumpCall/xs
 ---
-info: 3-/
+info: 3
+-/
 #guard_msgs in
 #eval runHeldPart 3
 
@@ -459,7 +464,8 @@ def popPush (xss : @* Array (@* Array Nat)) (v : @* Array Nat) (shared : Array N
 /--
 info: shared RC uniq:bumpCall/xs
 ---
-info: 24-/
+info: 24
+-/
 #guard_msgs in
 #eval runPopPush 3
 
@@ -468,9 +474,9 @@ info: 24-/
 -- A field of a row is kept and the array handed on. The checker does not know what a row is
 -- built with, so it cannot tell whether that field is under a contract; it has to assume so.
 /--
-error: `bumpCs` needs `cs` to be unique, but `buf` still refers to a field of an intermediate value
+error: `bumpCs` needs `cs` to be unique, but `buf` still refers to field `buf` of an intermediate value
 ---
-error: `CounterP.bumpBuf` needs `c` to be unique, which here is an element of `cs`, but `buf` still refers to a field of an intermediate value
+error: `CounterP.bumpBuf` needs `c` to be unique, which here is an element of `cs`, but `buf` still refers to field `buf` of an intermediate value
 -/
 #guard_msgs in
 def heldOne (cs : @* Array (@* CounterP)) (i : Nat) (hi : i < cs.size) : Nat :=
@@ -485,16 +491,17 @@ def heldOne (cs : @* Array (@* CounterP)) (i : Nat) (hi : i < cs.size) : Nat :=
 /--
 info: shared RC uniq:bumpCall/xs
 ---
-info: 5-/
+info: 5
+-/
 #guard_msgs in
 #eval runHeldOne 3
 
 -- The same when the row is no longer trusted (another index may name it) and nothing holds it:
 -- a part of it is still held.
 /--
-error: `bumpCs` needs `cs` to be unique, but `n` still refers to a field of an intermediate value
+error: `bumpCs` needs `cs` to be unique, but `buf` still refers to field `buf` of an intermediate value
 ---
-error: `CounterP.bumpBuf` needs `c` to be unique, which here is an element of `cs`, but `n` still refers to a field of an intermediate value
+error: `CounterP.bumpBuf` needs `c` to be unique, which here is an element of `cs`, but `buf` still refers to field `buf` of an intermediate value
 -/
 #guard_msgs in
 def heldPartHand (cs : @* Array (@* CounterP)) (i j : Nat) (hi : i < cs.size) (hj : j < cs.size) :
@@ -511,6 +518,31 @@ def heldPartHand (cs : @* Array (@* CounterP)) (i j : Nat) (hi : i < cs.size) (h
 /--
 info: shared RC uniq:bumpCall/xs
 ---
-info: 5-/
+info: 5
+-/
 #guard_msgs in
 #eval runHeldPartHand 3
+
+-- The same with an array built here, whose type the checker does not have: what a row is built
+-- with is then unknown, and a field of it has to be assumed to be under a contract.
+/--
+error: `bumpCs` needs `cs` to be unique, but `buf` still refers to a field of an intermediate value
+---
+error: `CounterP.bumpBuf` needs `c` to be unique, which here is an element of `cs`, but `buf` still refers to a field of an intermediate value
+-/
+#guard_msgs in
+def heldOneLocal (n i : Nat) : Nat :=
+  let cs : Array CounterP := ((Array.mkEmpty 2).push { buf := mk n, n := 0 }).push { buf := mk (n + 1), n := 1 }
+  if h : i < cs.size then
+    let g := (cs[i]).buf
+    let cs := bumpCs cs
+    cs.size + g.size
+  else 0
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 5
+-/
+#guard_msgs in
+#eval heldOneLocal 3 0
