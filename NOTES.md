@@ -314,6 +314,15 @@ as two built-in passes. What that showed:
   `UniqueTest/Recursive.lean` holds a filter, an append, a fold and a tree insert. The lesson for
   the method: for a change to what summaries contain, the library build is the test, and it
   comes before the commit.
+- **The work budget now measures work.** With the depth bound in, the fork's library build got
+  to within one function of finishing: a large one in `Lean/Elab/PreDefinition/Main.lean` ran out
+  of the compiler's allowance inside the checker. The budget counted pieces of code looked at,
+  which had been a fair stand-in for work until each piece began to cost more. Two guesses at
+  the expensive part (types written out in the state comparison; looking inside every field of
+  a wide structure at every return) changed nothing measurable. The budget now also reads the
+  compiler's own count (`IO.getNumHeartbeats`) and gives up on a function after a fortieth of
+  the default allowance per pass. Stage 2 builds in 209 s. How many more functions the checker
+  now gives up on has not been measured.
 - **Knowing types fixed the root of the tenth hole, and hid its test.** With the row's type
   known, `(cs[i]).buf` is read as the `@*` field it is. The conservative rule for an unknown
   constructor then had no test left, which the mutation check reported; one with an array built

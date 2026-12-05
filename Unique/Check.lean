@@ -366,7 +366,7 @@ def canon (st : St) (roots : Array FVarId) : String := Id.run do
     let slots := sortNames (o.slots.map fun (x, id) => (toString x.name, n id))
     let flawed := (o.flawed.map (toString ·.name)).toArray.qsort (· < ·)
     let closure := o.closure?.map fun (f, caps) => (f, caps.map fun (c : Option Nat) => c.map n)
-    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}/{o.promised}/{o.strays.map n}/{o.type?}/{o.paramPath}/{o.shapeTotal}"
+    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}/{o.promised}/{o.strays.map n}/{o.type?.map (·.hash)}/{o.paramPath}/{o.shapeTotal}"
   return out ++ s!"~{st.pending.bind (number[·]?)}"
 
 end St
@@ -405,6 +405,8 @@ structure Acc where
   steps : Nat := 0
   /-- The function was too large to follow to the end; nothing above is complete. -/
   gaveUp : Bool := false
+  /-- The compiler's count of work done when this function's analysis began. -/
+  startedAt : Nat := 0
 
 /-- How many jumps to a join point one function's analysis may follow. Paths that arrive at a join
 point in a state already seen there are not followed again, so this is reached only by code whose
@@ -414,6 +416,11 @@ def maxJumps : Nat := 200000
 /-- How much of one function the checker will look at, counted in pieces of code over all paths,
 before it gives up on that function and says nothing about it. -/
 def maxSteps : Nat := 50000
+
+/-- How much of the compiler's own measure of work (the one `maxHeartbeats` limits, in its small
+units) one pass over one function may use. The default allowance for a whole declaration is two
+hundred million; this is a fortieth of it, and a function is passed over a few times. -/
+def maxWork : Nat := 5000000
 
 abbrev M := ReaderT Ctx <| StateRefT Acc CompilerM
 
@@ -1246,6 +1253,9 @@ private def letDecl (st : St) (d : LetDecl .impure) : M St := do
   | .box .. => return fresh st
   | _ => return st
 
+/-- The most fields a structure may have for the checker to look inside each of them unasked. -/
+private def maxWidth : Nat := 4
+
 /--
 What object `id` can promise about its fields, and theirs, down to `fuel` further levels: each
 path whose object is held only by the one before it, with nothing taken out and kept. Three
@@ -1274,7 +1284,10 @@ private partial def promisedParts (st : St) (id : Nat) (fuel : Nat) : M (Array (
     for slot in [0:fields.size] do
       let some field := fields[slot]! | continue
       unless (o.fields.lookup slot).isNone do continue
-      out := out ++ (← arrived env i (path ++ [(ctor, slot)]) (field.typeIn o.type?) fuel).map
+      -- Looking inside every field of a wide structure, at every return, costs more than it is
+      -- worth: pairs and small structures are what carry a unique value through a result.
+      let inside := if fields.size ≤ maxWidth then field.typeIn o.type? else none
+      out := out ++ (← arrived env i (path ++ [(ctor, slot)]) inside (min fuel 2)).map
         fun (steps, ds) => ((slot, steps), unionDep o.deps ds)
   return out
 where
@@ -1286,6 +1299,7 @@ where
     let some cc := type?.bind (structCtor? env) | return out
     if fuel == 0 then return out
     let fields ← ctorFields cc
+    if fields.size > maxWidth then return out
     for slot in [0:fields.size] do
       let some field := fields[slot]! | continue
       for (steps, ds) in ← arrived env i (here ++ [(cc, slot)]) (field.typeIn type?) (fuel - 1) do
@@ -1349,6 +1363,11 @@ private partial def go (st : St) (code : Code .impure) : M Unit := do
   if (← get).steps ≥ maxSteps then
     modify fun acc => { acc with gaveUp := true }
     return
+  -- The count above stands in for work done; every so often, look at the work itself.
+  if (← get).steps % 64 == 0 then
+    if (← IO.getNumHeartbeats) - (← get).startedAt > maxWork then
+      modify fun acc => { acc with gaveUp := true }
+      return
   modify fun acc => { acc with steps := acc.steps + 1 }
   match code with
   | .let d k => go (← letDecl st d) k
@@ -1413,7 +1432,8 @@ private def analyzeDecl (decl : Decl .impure) (ctx : Ctx) : CompilerM Acc := do
         let paramPath := some (i, [])
         if p.borrow then { ext := .borrowed i, ctor?, elems, param? := some i, type?, paramPath }
         else { holders := [(p.fvarId, 1)], deps := #[{ param := i }], ctor?, elems, param? := some i, type?, paramPath }
-  let (_, acc) ← (go st body).run { ctx with constant := decl.params.isEmpty } |>.run {}
+  let startedAt ← IO.getNumHeartbeats
+  let (_, acc) ← (go st body).run { ctx with constant := decl.params.isEmpty } |>.run { startedAt }
   return acc
 
 private def Acc.toSummary (acc : Acc) : Summary :=
