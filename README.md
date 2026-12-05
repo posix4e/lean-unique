@@ -18,6 +18,14 @@ Lean already updates an array in place when it holds the only reference to it. T
 optimisation: nothing tells you when it copies instead. `@*` makes it a contract. On a parameter it
 is the caller's obligation; on a result it is the function's promise.
 
+**There is a second version.** It is a redesign built into a fork of the current compiler:
+branch [`uniqueness-v2`](https://github.com/posix4e/lean4/tree/uniqueness-v2) of `posix4e/lean4`,
+with its design note in
+[`doc/dev/uniqueness.md`](https://github.com/posix4e/lean4/blob/uniqueness-v2/doc/dev/uniqueness.md).
+It judges typed code before reference counting is inserted, infers nothing across a declaration,
+and has no rule that tells array slots apart. This repository is the first prototype; its test
+suite and random-program generators are what the second version is tested against.
+
 This is a prototype, written to learn what the design costs before the Lean FRO builds the real
 thing ("uniqueness annotations" are on its
 [Sep 2026 – Feb 2027 roadmap](https://lean-lang.org/fro/roadmap/y4-1/)). It handles arrays,
