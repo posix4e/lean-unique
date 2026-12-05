@@ -104,14 +104,17 @@ structure ElemPrim where
   /-- Has a path that returns the array as it came, without making it the caller's own: out of
   range, or after a panic. The result is then only as unique as the argument was. -/
   handsBack : Bool := false
+  /-- A read that, out of range, panics and returns the type's default value instead: a constant
+  everyone shares. What it returns is then never known to be the element. -/
+  orDefault : Bool := false
   deriving Inhabited
 
 def elemPrims : Std.HashMap Name ElemPrim := Std.HashMap.ofList [
   (``Array.getInternal, { op := .read true, arr := 1, idx := 2 }),
-  (``Array.get!Internal, { op := .read true, arr := 2, idx := 3 }),
+  (``Array.get!Internal, { op := .read true, arr := 2, idx := 3, orDefault := true }),
   (``Array.uget, { op := .read true, arr := 1, idx := 2 }),
   (`Array.getInternalBorrowed, { op := .read false, arr := 1, idx := 2 }),
-  (`Array.get!InternalBorrowed, { op := .read false, arr := 2, idx := 3 }),
+  (`Array.get!InternalBorrowed, { op := .read false, arr := 2, idx := 3, orDefault := true }),
   (`Array.ugetBorrowed, { op := .read false, arr := 1, idx := 2 }),
   (``Array.set, { op := .store, arr := 1, idx := 2, val := 3 }),
   (``Array.set!, { op := .store, arr := 1, idx := 2, val := 3, handsBack := true }),

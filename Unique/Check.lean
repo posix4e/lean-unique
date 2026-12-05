@@ -94,6 +94,9 @@ structure Obj where
   shape : Shape := none
   /-- Why some field of this object, built here, is not held by it alone. -/
   fieldWhy : Option String := none
+  /-- Shared, but sitting in a slot its array promised to hold alone. While a variable holds it,
+  the array's promise about its elements is off. -/
+  promised : Bool := false
   deriving Inhabited
 
 def Obj.held (o : Obj) (x : FVarId) : Nat := (o.holders.lookup x).getD 0
@@ -160,7 +163,9 @@ partial def heldChild? (st : St) (o : Obj) : Option Obj :=
   o.children.findSome? fun cid =>
     let c := st.getObj cid
     match c.ext with
-    | .shared _ => none          -- not under a contract: holding it changes nothing
+    -- Not under a contract, as a rule: holding it changes nothing. The exception is an element
+    -- the array promised, which we stopped trusting but which is still held twice if held here.
+    | .shared _ => if c.promised && !c.holders.isEmpty then some c else none
     | _ => if c.loose then none else if c.holders.isEmpty then st.heldChild? c else some c
 
 /-- `x` holds the only reference and nothing holds the object in a field or slot. -/
@@ -192,13 +197,13 @@ partial def free (st : St) (id : Nat) : St :=
   let o := st.getObj id
   o.children.foldl (init := st.modifyId id fun o => { o with fields := [], slots := [] })
     fun st cid =>
-      let st := st.modifyId cid fun c => { c with parent := none, loose := false }
+      let st := st.modifyId cid fun c => { c with parent := none, loose := false, promised := false }
       let c := st.getObj cid
       if c.total == 0 && c.ext == .none then st.free cid else st
 
 /-- `cid` is no longer held by its parent; if nothing else held it, it is gone too. -/
 def orphan (st : St) (cid : Nat) : St :=
-  let st := st.modifyId cid fun c => { c with parent := none, loose := false }
+  let st := st.modifyId cid fun c => { c with parent := none, loose := false, promised := false }
   let c := st.getObj cid
   if c.total == 0 && c.ext == .none then st.free cid else st
 
@@ -317,7 +322,7 @@ def canon (st : St) (roots : Array FVarId) : String := Id.run do
     let slots := sortNames (o.slots.map fun (x, id) => (toString x.name, n id))
     let flawed := (o.flawed.map (toString ·.name)).toArray.qsort (· < ·)
     let closure := o.closure?.map fun (f, caps) => (f, caps.map fun (c : Option Nat) => c.map n)
-    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}"
+    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}/{o.promised}"
   return out ++ s!"~{st.pending.bind (number[·]?)}"
 
 end St
@@ -858,8 +863,8 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
     unless tracked do return some st
     let key? := var? ep.idx
     let hold (st : St) : St := if owned then st.addRef x else st
-    -- The same slot read again is the same object.
-    if let some cid := key?.bind fun k => a.slots.lookup k then
+    -- The same slot read again is the same object, unless this read may return something else.
+    if let (false, some cid) := (ep.orDefault, key?.bind fun k => a.slots.lookup k) then
       return some (hold { st with objOf := st.objOf.insert x cid })
     -- An element already taken out under another index may be this very one.
     let out := a.slots.filter fun (_, cid) =>
@@ -868,11 +873,16 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
     let maybeSame := s!"it may be the same element as another one taken out of {arrName}"
     let mut st := st
     for (_, cid) in out do
-      st := st.modifyId cid fun c => { c with ext := .shared maybeSame }
+      st := st.modifyId cid fun c => { c with ext := .shared maybeSame, promised := true }
     let element := s!"it is an element of {arrName}, and"
+    let promised := a.elems.isSome
+    let origin := s!"an element of {arrName}"
     let child : Obj :=
-      if !out.isEmpty then
-        { parent := some aid, ext := .shared maybeSame }
+      if ep.orDefault then
+        { parent := some aid, promised, origin
+          ext := .shared s!"{element} a read with `[i]!` returns a shared default value when the index is out of range" }
+      else if !out.isEmpty then
+        { parent := some aid, ext := .shared maybeSame, promised, origin }
       else if key?.any a.flawed.contains then
         { parent := some aid, ext := .shared s!"{element} that slot was set to a value that is not unique" }
       else match a.elems with

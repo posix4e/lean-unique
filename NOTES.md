@@ -164,6 +164,27 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   keeps its markers, and claims are never removed. Off by default, because an unproved checker
   wants its run-time second line (`UniqueTest/Strip.lean` shows what goes quiet).
 
+## A fifth and a sixth hole (2026-12-04)
+
+- **`xss[i]!` was taken to return the element.** Out of range it panics, carries on, and returns
+  the type's default value, which is a shared constant. `def firstRow (xss : @* Array (@* Array
+  Nat)) : @* Array Nat := xss[0]!` was accepted, and was in the accept suite; called on an empty
+  array its markers fire. The second hole was this same mistake for `set!`, and the reads were
+  not looked at then. Now a `[i]!` read is never known to be the element, and is never identified
+  with an earlier read of the same slot.
+- **How it was found:** the proof again. The model's read carries on past an out-of-range index
+  with a value nothing is claimed about, so a rule that names the element could not be proved
+  for it.
+- **A value the checker stopped trusting was also no longer counted.** Two rows read under
+  different index variables may be the same row, so both are marked shared. Shared values in a
+  field or slot were skipped when asking whether their holder still has its parts to itself, so
+  with one of those rows still held, the array kept its element promise and `map (bump · 0)`
+  updated a row in place that a variable still referred to (`heldTwo`). Found by writing the case
+  next to the fifth hole. Now such a row is remembered as one the array promised, and counts as
+  held while a variable holds it.
+- **What this says about the method:** "less trusted" and "less constrained" are different
+  things, and the code had one flag for both.
+
 ## A fourth hole, found by the proof (2026-12-04)
 
 - **A field given away on one path looked untouched.** `let kept := if flag then stash c.buf else

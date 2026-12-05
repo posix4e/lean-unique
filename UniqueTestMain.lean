@@ -68,3 +68,4 @@ def main (args : List String) : IO Unit := do
   step "useCountOf" (Parts.useCountOf n)
   step "useTakeShared" (Parts.useTakeShared n)
   step "useSplitShared" (Parts.useSplitShared n)
+  step "heldTwo" (runHeldTwo n)

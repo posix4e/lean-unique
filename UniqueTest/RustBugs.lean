@@ -25,6 +25,10 @@ set_option compiler.check true
 
 /--
 error: `eat` needs `xss` to be unique, but `xss` is used again afterwards, so a second reference to it is kept
+---
+error: `bumpCall` needs `xs` to be unique, but it is an element of `xss`, and a read with `[i]!` returns a shared default value when the index is out of range
+---
+error: `idxMove` promises a unique result, but it comes from `bumpCall`, whose result is only unique when its argument is
 -/
 #guard_msgs in
 def idxMove (xss : @* Array (@* Array Nat)) : @* Array Nat := bumpCall xss[eat xss]! 0

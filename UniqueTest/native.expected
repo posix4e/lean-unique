@@ -104,3 +104,5 @@ shared RC uniq:bumpCall/xs
 useTakeShared 6
 shared RC uniq:bumpCall/xs
 useSplitShared 10
+shared RC uniq:bump/xs
+heldTwo 11
