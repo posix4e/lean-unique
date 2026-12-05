@@ -215,6 +215,18 @@ as two built-in passes. What that showed:
   each constructor the result can be, whether it is the caller's own and which fields it alone
   holds; a `cases` in the caller settles which applies. This is what almost every function
   returning `Except` needed.
+- **Stored summaries have no version, and a stale one crashes the compiler.** Adding a field to
+  the summary changed its layout. A compiler built with the new layout then read library files
+  written with the old one and died with a segmentation fault, in the package (a stale test
+  module) and in the fork (all of stage 2). Nothing asked for a rebuild. Anything stored per
+  declaration needs to be covered by whatever invalidates `.olean` files.
+- **`Array.partition` and `unzip` cannot promise unique halves, and that is true.** Both start
+  from `(#[], #[])`, which the compiler turns into one constant pair holding the same empty array
+  twice. A half that is never pushed to comes back as that shared array. With per-constructor
+  results the checker follows the pair and still says no, correctly. Two things would have to
+  change for a yes: the starting arrays must not be hoisted (they are nested inside a constant
+  constructor, which the exemption for unique results does not reach), and a loop that carries a
+  pair as its state needs promises about a *parameter's* fields, which do not exist yet.
 
 ## Design choices made here, and what they cost
 
