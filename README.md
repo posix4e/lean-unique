@@ -176,9 +176,10 @@ lending; none of those three has found one.
 
 ## Limits
 
-- Promises about what is inside a pair, an `Option` or an `Except` go one level in, and only for
-  results: `Option (@* Array Nat)` works as a result type, a pair of pairs is not followed, and a
-  parameter's fields are known only through `@*` on the structure's own fields.
+- Promises about what is inside a pair, an `Option` or an `Except` go one level in: a pair of
+  pairs is not followed. In practice that rules out a `for` loop that carries a `@*` structure
+  as a mutable variable beside another one, since the loop's state nests them two deep; write it
+  as a recursion.
 - Element contracts go one level deep and only for `Array`: rows of rows are not followed, nor
   are the elements of an array that sits in a structure field.
 - Array slots are told apart by the index variable. Two reads under different variables are

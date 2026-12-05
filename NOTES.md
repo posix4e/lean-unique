@@ -291,6 +291,12 @@ as two built-in passes. What that showed:
   change for a yes: the starting arrays must not be hoisted (they are nested inside a constant
   constructor, which the exemption for unique results does not reach), and a loop that carries a
   pair as its state needs promises about a *parameter's* fields, which do not exist yet.
+- **One level in is one level short for a `for` loop.** Adding a benchmark to silo-os, the first
+  loop written over a `@* Decoder` was rejected: `for chunk in chunks do … decoder := next`. The
+  loop's variables travel as `ForInStep (MProd Decoder Nat)`, the decoder two constructors down,
+  and promises about what is inside a result go one. It was rewritten as a recursion, as the
+  test next to it already had been. Nesting the promise is the next precision step with a real
+  user waiting for it.
 
 ## Design choices made here, and what they cost
 
