@@ -100,6 +100,15 @@ namespace Parts
   let (a, b) := splitLoop (mk n) 0 (mk (n + 1), mk (n + 2))
   (bumpCall a 0).size + (bumpCall b 0).size
 
+/-- The same through the library's `foldl`: the loop the compiler makes for it carries the pair. -/
+@[noinline] def splitFold (xs : @& Array Nat) : @* Array Nat × @* Array Nat :=
+  xs.foldl (init := (Array.mkEmpty xs.size, Array.mkEmpty (xs.size + 1)))
+    fun (a, b) x => if x < 5 then (a.push x, b) else (a, b.push x)
+
+@[noinline] def useSplitFold (n : Nat) : Nat :=
+  let (a, b) := splitFold (mk n)
+  (bumpCall (a.push 1) 0).size + (bumpCall b 0).size
+
 /-- The same about a parameter, written down: the pair alone holds its first half. -/
 @[noinline] def takeFst (p : @* (@* Array Nat × Nat)) : @* Array Nat := p.1
 
@@ -107,9 +116,9 @@ namespace Parts
 
 @[noinline] def runParts (n : Nat) : Nat :=
   usePair n + useWithCount n + useOption n + useExcept n + usePlain n + usePartition n
-    + useSwap n + useCheckedTwice n + useSplit n + useTakeFst n
+    + useSwap n + useCheckedTwice n + useSplit n + useTakeFst n + useSplitFold n
 
-/-- info: 60 -/
+/-- info: 64 -/
 #guard_msgs in
 #eval runParts 3
 

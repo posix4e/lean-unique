@@ -1256,11 +1256,16 @@ private def analyzeDecl (decl : Decl .impure) (ctx : Ctx) : CompilerM Acc := do
   let .code body := decl.value | return { result := some .shared }
   let env ← getEnv
   let binderTypes := ((env.find? decl.name).map fun info => binderTypes info.type).getD #[]
+  -- A helper the compiler made (a specialised loop) has no declaration to read types from, but
+  -- the compiler's own typed form of it does.
+  let monoTypes ← match ← getMonoDecl? decl.name with
+    | some m => pure (if m.params.size == decl.params.size then m.params.map (·.type) else #[])
+    | none => pure #[]
   let mut st : St := {}
   for i in [0:decl.params.size] do
     let p := decl.params[i]!
     if isObjType p.type then
-      let ctor? := binderTypes[i]?.bind (structCtor? env)
+      let ctor? := (monoTypes[i]?.bind (structCtor? env)) <|> (binderTypes[i]?.bind (structCtor? env))
       -- Assumed of every parameter, and recorded as a dependency: it is ours alone if the caller's
       -- was, and its elements are its own if the caller's were. Whoever relies on either turns the
       -- dependency into a requirement on our callers.

@@ -92,7 +92,7 @@ kept 6
 stripped 6
 shared RC uniq:strippedBad/result
 strippedBad 6
-parts 60
+parts 64
 shared RC uniq:bumpCall/xs
 useAliased 6
 shared RC uniq:bumpCall/xs
