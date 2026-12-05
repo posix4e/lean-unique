@@ -206,6 +206,10 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
 - **The audit itself** listed three more holes in `pop`, `swap` and `push`, written against the
   commit before the ninth was fixed. All of its probes are refused now and are in the suite
   (`heldPart`, `popPush`).
+- **Closures and lending: nothing.** `scripts/fuzz-calls`: 2,560 programs, about 950 accepted,
+  none with a marker firing. Closures that capture arrays, called directly or by a function, once
+  or twice; arrays lent to functions that hand them back alone or inside an `Option` or a pair.
+  This is the largest part of the checker with no proof behind it.
 - **And over arrays of structures, after the tenth was fixed, nothing.** `scripts/fuzz-rows`:
   2,560 programs, 1,216 accepted, none with a marker firing. This is the family the tenth hole
   came from, so it is a check on that fix more than a search of new ground.
