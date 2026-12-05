@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""As `scripts/fuzz`, for structures, pairs and `Option`.
+
+    scripts/fuzz-parts SEED COUNT        (after `lake build`)
+
+Random functions over a structure with one `@*` field and one plain field, pairs that come from
+functions (fresh halves, one array twice, one half shared), `Option`s, values picked by a branch,
+and arrays kept on the side. Each is run with its flag true and false. A function with no static
+error whose run prints `shared RC` is a soundness hole.
+"""
+import random, subprocess, sys, re, os
+root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+seed=int(sys.argv[1]); N=int(sys.argv[2])
+random.seed(seed)
+HEAD='''import UniqueTest.Common
+structure BoxF where
+  buf : @* Array Nat
+  other : Array Nat
+@[noinline] def pairFresh (n : Nat) : Array Nat × Array Nat := (mk (n + 1), mk (n + 2))
+@[noinline] def pairTwice (n : Nat) : Array Nat × Array Nat := let xs := mk (n + 3); (xs, xs)
+@[noinline] def pairWith (s : Array Nat) (n : Nat) : Array Nat × Array Nat := (s, mk (n + 4))
+@[noinline] def pairSwap (p : Array Nat × Array Nat) : Array Nat × Array Nat := (p.2, p.1)
+@[noinline] def pairId (p : Array Nat × Array Nat) : Array Nat × Array Nat := p
+@[noinline] def pairDup (p : Array Nat × Array Nat) : Array Nat × Array Nat := (p.1, p.1)
+@[noinline] def optOf (xs : Array Nat) (flag : Bool) : Option (Array Nat) := if flag then some xs else none
+@[noinline] def optFresh (n : Nat) (flag : Bool) : Option (Array Nat) := if flag then some (mk (n + 5)) else none
+@[noinline] def stealF (c : @* BoxF) : @* Array Nat := c.buf
+@[noinline] def otherF (c : BoxF) : Array Nat := c.other
+@[noinline] def pushF (c : @* BoxF) : @* BoxF := { c with buf := c.buf.push 1 }
+@[noinline] def boxF (n : Nat) : BoxF := { buf := mk (n + 6), other := mk (n + 7) }
+'''
+def gen(k):
+    lines=[]; arrs=['s']; depth=0; fresh=[0]
+    def nv():
+        fresh[0]+=1; return f'a{fresh[0]}'
+    def arr(): return random.choice(arrs)
+    def expr():
+        c=random.choice(['var','var','mk','cbuf','cother','p1','p2','push'])
+        if c=='var': return arr()
+        if c=='mk': return f'(mk (n + {random.randint(8,12)}))'
+        if c=='cbuf': return 'c.buf'
+        if c=='cother': return 'c.other'
+        if c=='p1': return 'p.1'
+        if c=='p2': return 'p.2'
+        return f'({arr()}.push 1)'
+    lines.append('  let p := '+random.choice(['pairFresh n','pairTwice n','pairWith s n','pairFresh (n + 1)']))
+    for _ in range(random.randint(1,4)):
+        ind='  '*(depth+1)
+        op=random.choice(['name','name','setbuf','setother','newpair','pswap','pid','pdup','choose','opt','pushc','destruct'])
+        if op=='name':
+            v=nv(); lines.append(f'{ind}let {v} := {expr()}'); arrs.append(v)
+        elif op=='setbuf': lines.append(f'{ind}let c := {{ c with buf := {expr()} }}')
+        elif op=='setother': lines.append(f'{ind}let c := {{ c with other := {expr()} }}')
+        elif op=='newpair': lines.append(f'{ind}let p := ({expr()}, {expr()})')
+        elif op=='pswap': lines.append(f'{ind}let p := pairSwap p')
+        elif op=='pid': lines.append(f'{ind}let p := pairId p')
+        elif op=='pdup': lines.append(f'{ind}let p := pairDup p')
+        elif op=='pushc': lines.append(f'{ind}let c := pushF c')
+        elif op=='choose':
+            v=nv(); lines.append(f'{ind}let {v} := if flag then {expr()} else {expr()}'); arrs.append(v)
+        elif op=='destruct':
+            v=nv(); w=nv(); lines.append(f'{ind}let ({v}, {w}) := p'); arrs+= [v,w]
+            lines.append(f'{ind}let p := ({random.choice([v,w,expr()])}, {random.choice([v,w,expr()])})')
+        elif op=='opt':
+            v=nv(); src=random.choice([f'optOf {expr()} flag', 'optFresh n flag', f'optOf {expr()} true'])
+            lines.append(f'{ind}match {src} with\n{ind}| none => 0\n{ind}| some {v} =>'); depth+=1; arrs.append(v)
+    terms=[]
+    for a in random.sample(arrs, min(len(arrs), random.randint(0,2))):
+        terms.append(random.choice([f'(bump {a} 0).size', f'{a}.size', f'(bumpCall {a} 0).size']))
+    terms.append(random.choice(['(bump p.1 0).size','(bump p.2 0).size','p.1.size + p.2.size','(bump p.1 0).size + (bump p.2 0).size','0','0','0']))
+    terms.append(random.choice(['(stealF c).size','(bump (stealF c) 0).size','(pushF c).other.size','(otherF c).size','(bump c.buf 0).size','(bump c.other 0).size','0','0','0']))
+    random.shuffle(terms)
+    body='\n'.join(lines)+'\n'+'  '*(depth+1)+' + '.join(terms)
+    return f'def f{k} (c : @* BoxF) (s : Array Nat) (n : Nat) (flag : Bool) : Nat :=\n{body}\n'
+src=HEAD; spans={}; gspans={}
+for k in range(N):
+    start=src.count('\n')+1
+    src+=gen(k)
+    spans[k]=(start, src.count('\n'))
+    gs=src.count('\n')+1
+    src+=f'@[noinline] def g{k} (n : Nat) (flag : Bool) : Nat :=\n  let s := mk (n + 3)\n  f{k} (boxF n) s n flag + s.size\n'
+    gspans[k]=(gs, src.count('\n'))
+    src+=f'#eval IO.println "== {k}"\n#eval g{k} 2 true\n#eval g{k} 2 false\n'
+os.makedirs(os.path.join(root, '.lake', 'fuzz'), exist_ok=True)
+path=os.path.join(root, '.lake', 'fuzz', f'P{seed}.lean')
+open(path,'w').write(src)
+p=subprocess.run(['lake','env','lean',path],capture_output=True,text=True,cwd=root)
+out=p.stdout+p.stderr
+errlines={int(m.group(1)) for m in re.finditer(r'P\d+\.lean:(\d+):\d+: error: ',out)}
+rejected={k for k,(a,b) in spans.items() if any(a<=l<=b for l in errlines)}
+grej={k for k,(a,b) in gspans.items() if any(a<=l<=b for l in errlines)}
+stray=[l for l in errlines if not any(a<=l<=b for a,b in list(spans.values())+list(gspans.values()))]
+fired=set(); cur=None; tags={}
+for line in out.split('\n'):
+    m=re.match(r'== (\d+)',line)
+    if m: cur=int(m.group(1))
+    elif line.startswith('shared RC') and cur is not None:
+        fired.add(cur); tags.setdefault(cur,set()).add(line)
+holes=sorted(fired-rejected-grej)
+print(f'seed {seed}: {N} programs, rejected {len(rejected)}, caller-only rejected {len(grej-rejected)}, marker fired {len(fired)}, HOLES {holes}, stray error lines {len(stray)}')
+for k in holes[:3]:
+    print(sorted(tags[k])); a,b=spans[k]; print('\n'.join(src.split('\n')[a-1:b]))
+if stray: print('stray:', sorted(stray)[:5])
+sys.exit(1 if holes or stray else 0)

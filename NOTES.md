@@ -195,6 +195,12 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   another, held or not, and after a swap or a pop the rows are remembered as "in the array
   somewhere". A third run of 2,560 is clean, which says only that this family of programs no
   longer finds anything.
+- **The same hunt over structures, pairs and `Option` found nothing.** `scripts/fuzz-parts`:
+  5,120 programs in two runs, about 1,280 of them accepted, none with a marker firing. The first
+  run rejected 86% of what it generated and so tested little; the second generates simpler
+  programs and rejects 64%. Fields are told apart by position, which is fixed, where array slots
+  are told apart by a variable, which is not. That is the likely reason one family had five
+  holes and the other none found.
 - **A seventh, the same day and the same family.** A slot set to a shared value is remembered by
   the variable used as its index. A read under another variable that is the same slot was
   trusted (`flawedAlias`). Found by the proof: in the model, a read under another name cannot
