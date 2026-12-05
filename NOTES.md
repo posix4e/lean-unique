@@ -207,8 +207,10 @@ as two built-in passes. What that showed:
 - **The library gets summaries with no annotation.** `xs.reverse`, `xs ++ ys` and a unique array
   inside `Except.ok` are accepted there; they were rejected by the package. Still rejected, and
   why: `xs.filter` (its empty result is the shared constant `#[]`, which is true), `List.toArray`
-  (a constructor implemented in C, not in the table), `qsort` and `insertIdx!` (not yet
-  understood).
+  (a constructor implemented in C, not in the table), and `insertIdx!` (not yet understood).
+  `qsort` is accepted since summaries say what is inside a result: its partition step returns
+  the array in a pair, and the specialised helper that does so has no type to read the pair's
+  constructor from, so the summary has to carry it.
 - **A function's result needs a verdict per constructor.** `if ok then .ok xs else .error "bad"`
   has one branch that is a fresh object and one that is a hoisted constant. Judged as a whole the
   result is shared, and a caller could never take `xs` back out unique. Summaries now say, for
