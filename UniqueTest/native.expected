@@ -92,10 +92,15 @@ kept 6
 stripped 6
 shared RC uniq:strippedBad/result
 strippedBad 6
-parts 45
+parts 60
 shared RC uniq:bumpCall/xs
 useAliased 6
 shared RC uniq:bumpCall/xs
 keepPair 10
 shared RC uniq:bumpCall/xs
 useCountOf 9
+shared RC uniq:Parts.takeFst/result
+shared RC uniq:bumpCall/xs
+useTakeShared 6
+shared RC uniq:bumpCall/xs
+useSplitShared 10

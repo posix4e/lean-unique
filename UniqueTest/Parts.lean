@@ -87,11 +87,29 @@ namespace Parts
   | .ok xs => (bumpCall xs 0).size
   | .error _ => 0
 
+/-- A loop that carries a pair as its state: each half is taken out, updated in place, put back. -/
+@[noinline] def splitLoop (xs : @& Array Nat) (i : Nat) (acc : Array Nat × Array Nat) :
+    Array Nat × Array Nat :=
+  if h : i < xs.size then
+    let x := xs[i]
+    if x < 5 then splitLoop xs (i + 1) (acc.1.push x, acc.2)
+    else splitLoop xs (i + 1) (acc.1, acc.2.push x)
+  else acc
+
+@[noinline] def useSplit (n : Nat) : Nat :=
+  let (a, b) := splitLoop (mk n) 0 (mk (n + 1), mk (n + 2))
+  (bumpCall a 0).size + (bumpCall b 0).size
+
+/-- The same about a parameter, written down: the pair alone holds its first half. -/
+@[noinline] def takeFst (p : @* (@* Array Nat × Nat)) : @* Array Nat := p.1
+
+@[noinline] def useTakeFst (n : Nat) : Nat := (bumpCall (takeFst (mk n, n)) 0).size
+
 @[noinline] def runParts (n : Nat) : Nat :=
   usePair n + useWithCount n + useOption n + useExcept n + usePlain n + usePartition n
-    + useSwap n + useCheckedTwice n
+    + useSwap n + useCheckedTwice n + useSplit n + useTakeFst n
 
-/-- info: 45 -/
+/-- info: 60 -/
 #guard_msgs in
 #eval runParts 3
 
@@ -207,7 +225,64 @@ def useWhole (n : Nat) : Nat :=
   | .ok _ => wholeSize r
   | .error _ => wholeSize r + 1
 
-/-! The run-time evidence for three of the rejections: the marker fires. -/
+-- The parameter's type says nothing about its first half.
+/--
+error: `Parts.takeFstBad` promises a unique result, and here that is field `fst` of `p`, and the type of `p` does not mark that field `@*`
+-/
+#guard_msgs in
+def takeFstBad (p : @* (Array Nat × Nat)) : @* Array Nat := p.1
+
+-- The pair is the caller's own, but the array in it is held twice.
+/--
+error: `Parts.takeFst` promises a unique result, which here is field `fst` of an intermediate value, but nothing says an intermediate value alone holds that field
+---
+error: `bumpCall` needs `xs` to be unique, but it comes from `Parts.takeFst`, whose result is only unique when its argument is
+-/
+#guard_msgs in
+def useTakeShared (n : Nat) : Nat :=
+  let xs := mk n
+  (bumpCall (takeFst (xs, n)) 0).size + xs.size
+
+-- The loop hands back what it was given when nothing is pushed, and that was held twice.
+/--
+error: `bumpCall` needs `xs` to be unique, but it is field `fst` of an intermediate value, and `fst` is not marked `@*`
+-/
+#guard_msgs in
+def useSplitShared (n : Nat) : Nat :=
+  let xs := mk n
+  let (a, b) := splitLoop (mk 0) 0 (xs, mk (n + 1))
+  (bumpCall a 0).size + b.size + xs.size
+
+-- The branch must follow the call. Here another call comes first, and the checker does not rely
+-- on nothing having happened to the result in between. (This one would run fine.)
+/--
+error: `bumpCall` needs `xs` to be unique, but it is field `a` of `r`, and `a` is not marked `@*`
+-/
+#guard_msgs in
+def lateMatch (n : Nat) : Nat :=
+  let r := freshOrConst n
+  let k := (mk (n + 1)).size
+  match r with
+  | .error xs => (bumpCall xs 0).size + k
+  | .ok _ => k
+
+/-! The run-time evidence for five of the rejections: the marker fires. -/
+
+/--
+info: shared RC uniq:Parts.takeFst/result
+shared RC uniq:bumpCall/xs
+---
+info: 6-/
+#guard_msgs in
+#eval useTakeShared 3
+
+/--
+info: shared RC uniq:bumpCall/xs
+---
+info: 10-/
+#guard_msgs in
+#eval useSplitShared 3
+
 
 /--
 info: shared RC uniq:bumpCall/xs

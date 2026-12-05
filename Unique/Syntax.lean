@@ -57,6 +57,8 @@ structure Contract where
   resultElems : Bool := false
   /-- Which type arguments of the result are `@*`, as both are in `@* Array Nat × @* Array Nat`. -/
   resultArgs : Array Bool := #[]
+  /-- The same for each binder: `(p : @* (@* Array Nat × Nat))`. -/
+  paramArgs : Array (Array Bool) := #[]
   deriving Inhabited, Repr
 
 /-- `Array (@* T)`, with or without `@*` on the array itself. -/
@@ -67,18 +69,21 @@ def hasUniqueElems (type : Expr) : Bool :=
 def Contract.ofType (type : Expr) : Contract := Id.run do
   let mut params := #[]
   let mut elemParams := #[]
+  let mut paramArgs := #[]
+  let typeArgs (t : Expr) : Array Bool :=
+    if t.consumeMData.isAppOf ``Array then #[] else t.consumeMData.getAppArgs.map isMarkedUnique
   let mut e := type
   repeat
     match e with
     | .forallE n d b _ =>
       params := params.push (n, isMarkedUnique d)
       elemParams := elemParams.push (hasUniqueElems d)
+      paramArgs := paramArgs.push (typeArgs d)
       e := b
     | _ => break
   -- `Array (@* T)` is about elements, which have rules of their own.
-  let resultArgs := if e.consumeMData.isAppOf ``Array then #[]
-    else e.consumeMData.getAppArgs.map isMarkedUnique
-  return { params, result := isMarkedUnique e, elemParams, resultElems := hasUniqueElems e, resultArgs }
+  return { params, result := isMarkedUnique e, elemParams, resultElems := hasUniqueElems e
+           resultArgs := typeArgs e, paramArgs }
 
 /-- The types of a declaration's binders, in order. -/
 def binderTypes (type : Expr) : Array Expr := Id.run do
@@ -98,7 +103,7 @@ def resultType : Expr → Expr
   | e => e
 
 def Contract.isTrivial (c : Contract) : Bool :=
-  !c.result && !c.resultElems && c.resultArgs.all (!·) && c.params.all (!·.2) && c.elemParams.all (!·)
+  !c.result && !c.resultElems && c.resultArgs.all (!·) && c.paramArgs.all (·.all (!·)) && c.params.all (!·.2) && c.elemParams.all (!·)
 
 /-- The contract of `declName`, or `none` when its type has no `@*` at a binder or the result. -/
 def getContract? (declName : Name) : CoreM (Option Contract) := do

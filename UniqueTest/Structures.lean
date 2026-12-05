@@ -109,11 +109,16 @@ structure Tagged where
   tag : Nat
 
 /--
-error: `Tagged.steal` promises a unique result, but it is field `buf` of `t`, and `buf` is not marked `@*`
+error: `Tagged.steal` promises a unique result, and here that is field `buf` of `t`, and `buf` is not marked `@*`
 -/
 #guard_msgs in
 def Tagged.steal (t : @* Tagged) : @* Array Nat := t.buf
 
+-- The caller is told as well: what it passes does hold `buf` twice.
+/--
+error: `Tagged.steal` promises a unique result, which here is field `buf` of `t`, but nothing says `t` alone holds that field
+-/
+#guard_msgs in
 @[noinline] def runTaggedSteal (n : Nat) : Nat :=
   let a := mk n
   let t : Tagged := { buf := a, tag := 0 }

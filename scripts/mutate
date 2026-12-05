@@ -47,6 +47,12 @@
 #                   be so however it was built (an expected error in Parts.lean goes missing)
 #   one branch speaks for all -> a field promised on one path is promised on all (an expected
 #                   error in Parts.lean goes missing)
+#   parameter fields assumed -> a function that relies on a field of its parameter is taken at its
+#                   word whatever the caller passes (expected errors in Parts.lean go missing)
+#   any field may be relied on -> a function with a contract may rely on a field its parameter's
+#                   type does not mark (expected errors in Parts.lean and Structures.lean go missing)
+#   settled whenever -> a result that is its caller's own only when built one way may be
+#                   branched on after other calls have run (an expected error in Parts.lean goes missing)
 #   errors on the declaration -> errors are not placed at all (every position in Positions.lean changes)
 set -e
 cd "$(dirname "$0")/.."
@@ -91,11 +97,15 @@ mutate "everything stripped" "if proved.contains d.name then return { d with val
 mutate "any value fills a field" "else if tracked && st.exclusive a then" "else if tracked then"
 mutate "promises unconditional" "let kept (ds : Array Dep) : Option (Array Dep) := if ds.all args.holds then some (rests ds) else none" "let kept (ds : Array Dep) : Option (Array Dep) := some (rests ds)"
 mutate "any constructor is ours" "| none => { o with ext := .shared w }" "| none => { o with ext := .none }"
+mutate "settled whenever" "  let st := st.dropUnsure
+  let callee ← getCallee f" "  let callee ← getCallee f"
+mutate "parameter fields assumed" "      | some (ctor, slot) => ((argVar d.param).bind (st.partOk · ctor slot)).isSome" "      | some _ => true"
+mutate "any field may be relied on" "if dep.part.isSome then marked.contains dep" "if dep.part.isSome then true"
 
 cp "$backup" "$file"
 file=Unique/Summary.lean
 cp "$file" "$backup"
-mutate "one branch speaks for all" "slots := joinSlots x.slots y.slots }" "slots := x.slots ++ y.slots }"
+mutate "one branch speaks for all" "slots := joinSlots x.slots y.slots }" "slots := x.slots ++ y.slots.filter fun s => !x.slots.any (·.1 == s.1) }"
 
 # The pass that places errors lives in its own file.
 cp "$backup" "$file"

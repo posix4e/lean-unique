@@ -66,3 +66,5 @@ def main (args : List String) : IO Unit := do
   step "useAliased" (Parts.useAliased n)
   step "keepPair" (Parts.keepPair n)
   step "useCountOf" (Parts.useCountOf n)
+  step "useTakeShared" (Parts.useTakeShared n)
+  step "useSplitShared" (Parts.useSplitShared n)

@@ -29,9 +29,20 @@ that it was an array whose elements were each held by it alone.
 structure Dep where
   param : Nat
   elems : Bool := false
+  /-- `some (ctor, slot)`: that, if it was built with `ctor`, it alone held the object in that
+  field. Nothing about a parameter built some other way. -/
+  part : Option (Name × Nat) := none
   deriving Inhabited, BEq, Repr
 
-def Dep.lt (a b : Dep) : Bool := a.param < b.param || (a.param == b.param && !a.elems && b.elems)
+private def Dep.key (d : Dep) : Nat × Nat × String :=
+  (d.param, match d.part with
+    | none => if d.elems then (1, "") else (0, "")
+    | some (c, slot) => (2 + slot, c.toString))
+
+def Dep.lt (a b : Dep) : Bool :=
+  let (p, k, s) := a.key
+  let (p', k', s') := b.key
+  p < p' || (p == p' && (k < k' || (k == k' && s < s')))
 
 def insertDep (xs : Array Dep) (x : Dep) : Array Dep :=
   if xs.contains x then xs else (xs.push x).qsort Dep.lt
@@ -42,12 +53,13 @@ def unionDep (xs ys : Array Dep) : Array Dep := ys.foldl insertDep xs
 structure Requirement where
   param : Nat
   elems : Bool := false
+  part : Option (Name × Nat) := none
   tag : String
   /-- The value under the contract is not the parameter itself but something taken out of it. -/
   via : Bool := false
   deriving Inhabited, BEq, Repr
 
-def Requirement.dep (r : Requirement) : Dep := { param := r.param, elems := r.elems }
+def Requirement.dep (r : Requirement) : Dep := { param := r.param, elems := r.elems, part := r.part }
 
 /-- The result of a call, relative to the call's arguments. -/
 inductive Result where
