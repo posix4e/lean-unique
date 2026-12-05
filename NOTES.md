@@ -164,7 +164,7 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   keeps its markers, and claims are never removed. Off by default, because an unproved checker
   wants its run-time second line (`UniqueTest/Strip.lean` shows what goes quiet).
 
-## A fifth, a sixth and a seventh hole (2026-12-04)
+## Holes five to nine, all in the element rules (2026-12-04)
 
 - **`xss[i]!` was taken to return the element.** Out of range it panics, carries on, and returns
   the type's default value, which is a shared constant. `def firstRow (xss : @* Array (@* Array
@@ -184,6 +184,17 @@ Lean 4.36.0. Examples named in `code font` are in [UniqueTest/](UniqueTest/).
   held while a variable holds it.
 - **What this says about the method:** "less trusted" and "less constrained" are different
   things, and the code had one flag for both.
+- **An eighth and a ninth, found by generating random programs.** `scripts/fuzz` writes small
+  functions over an array of rows and runs each with its two indices equal, different and out
+  of range; accepted and `shared RC` printed is a hole. In 1,600 programs it found one: a row
+  stored under `i`, then read under `j` and under `i` again. The guard against two names for
+  one slot looked only at rows a variable was holding, not at rows known to be in a slot. After
+  that fix, 2,560 programs found another: a row read and kept, then a swap. A swap loses track
+  of which row is where, and the code handled that by forgetting the rows, including that one
+  was held. Now a read or a store under a new index variable distrusts every row known under
+  another, held or not, and after a swap or a pop the rows are remembered as "in the array
+  somewhere". A third run of 2,560 is clean, which says only that this family of programs no
+  longer finds anything.
 - **A seventh, the same day and the same family.** A slot set to a shared value is remembered by
   the variable used as its index. A read under another variable that is the same slot was
   trusted (`flawedAlias`). Found by the proof: in the model, a read under another name cannot

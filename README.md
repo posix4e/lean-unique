@@ -168,6 +168,9 @@ $ scripts/mutate
 
 `scripts/mutate` removes one checker rule at a time and confirms the suite fails.
 
+A third check, `scripts/fuzz SEED COUNT`, writes random programs over an array of rows and looks
+for one the checker accepts whose marker fires. It found two holes the suite and the proof had not.
+
 ## Limits
 
 - Promises about what is inside a pair, an `Option` or an `Except` go one level in, and only for

@@ -108,3 +108,11 @@ shared RC uniq:bump/xs
 heldTwo 11
 shared RC uniq:bumpCall/xs
 flawedAlias 24
+shared RC uniq:bump/xs
+storedThenTwo 18
+shared RC uniq:bump/xs
+overwrittenThenTwo 22
+shared RC uniq:bump/xs
+storedThenOne 18
+shared RC uniq:bump/xs
+heldAcrossSwap 6

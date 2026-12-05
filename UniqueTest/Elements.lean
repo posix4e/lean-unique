@@ -199,7 +199,7 @@ info: 4
 -- Two reads under different index variables may be the same slot. If they are, overwriting it
 -- releases the array's reference but the other variable still holds the row.
 /--
-error: `bump` needs `xs` to be unique, but it may be the same element as another one taken out of `xss`
+error: `bump` needs `xs` to be unique, but it may be the same element as another one of `xss`, known under a different index
 -/
 #guard_msgs in
 def twoSlots (xss : @* Array (@* Array Nat)) (i j : Nat) (hi : i < xss.size) (hj : j < xss.size) :
@@ -303,3 +303,104 @@ info: 24
 -/
 #guard_msgs in
 #eval runFlawedAlias 3
+
+/-! ## Found by generating random programs (`scripts/fuzz`) -/
+
+-- A row stored under `i`, then read under `j` and again under `i`. With `i = j` the two reads
+-- are one row. Nothing was held when the second read happened, so the old guard said nothing.
+/--
+error: `bump` needs `xs` to be unique, but it may be the same element as another one of `xss`, known under a different index
+-/
+#guard_msgs in
+def storedThenTwo (xss : @* Array (@* Array Nat)) (i j : Nat) : Nat :=
+  let xss := xss.set! i (mk (i + 8))
+  match xss[j]? with
+  | none => 0
+  | some r1 =>
+    match xss[i]? with
+    | none => 0
+    | some r2 => (bump r2 0).size + (bump r1 0).size + xss.size
+
+@[noinline] def runStoredThenTwo (n : Nat) : Nat := storedThenTwo (mkRows n) 0 0
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 18-/
+#guard_msgs in
+#eval runStoredThenTwo 3
+
+-- A row known under `j`, a store under `i` that may overwrite it, then both read back.
+/--
+error: `bump` needs `xs` to be unique, but it may have been overwritten: a slot of `xss` was set under a different index
+-/
+#guard_msgs in
+def overwrittenThenTwo (xss : @* Array (@* Array Nat)) (i j : Nat) : Nat :=
+  match xss[j]? with
+  | none => 0
+  | some r0 =>
+    let k := r0.size
+    let xss := xss.set! i (mk (i + 8))
+    match xss[j]? with
+    | none => 0
+    | some r1 =>
+      match xss[i]? with
+      | none => 0
+      | some r2 => (bump r2 0).size + (bump r1 0).size + xss.size + k
+
+@[noinline] def runOverwrittenThenTwo (n : Nat) : Nat := overwrittenThenTwo (mkRows n) 0 0
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 22-/
+#guard_msgs in
+#eval runOverwrittenThenTwo 3
+
+-- Only the row read under `j` is used as unique; the one read under `i` is merely looked at.
+/--
+error: `bump` needs `xs` to be unique, but it may be the same element as another one of `xss`, known under a different index
+-/
+#guard_msgs in
+def storedThenOne (xss : @* Array (@* Array Nat)) (i j : Nat) : Nat :=
+  let xss := xss.set! i (mk (i + 8))
+  match xss[j]? with
+  | none => 0
+  | some r1 =>
+    match xss[i]? with
+    | none => 0
+    | some r2 => (bump r1 0).size + r2.size + xss.size
+
+@[noinline] def runStoredThenOne (n : Nat) : Nat := storedThenOne (mkRows n) 0 0
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 18
+-/
+#guard_msgs in
+#eval runStoredThenOne 3
+
+-- A row is read and kept; a swap makes the checker lose track of which slot it was in, but
+-- not of the fact that it is held.
+/--
+error: `bumpAll` needs `xss` to be unique, but an intermediate value still refers to an element of `xss`
+---
+error: `bump` needs `xs` to be unique, which here is an element of `xss`, but an intermediate value still refers to an element of `xss`
+-/
+#guard_msgs in
+def heldAcrossSwap (xss : @* Array (@* Array Nat)) (i j : Nat) : Nat :=
+  match xss[j]? with
+  | none => 0
+  | some r0 =>
+    let xss := xss.swapIfInBounds i j
+    (bumpAll xss).size + r0.size
+
+@[noinline] def runHeldAcrossSwap (n : Nat) : Nat := heldAcrossSwap (mkRows n) 0 0
+
+/--
+info: shared RC uniq:bump/xs
+---
+info: 6-/
+#guard_msgs in
+#eval runHeldAcrossSwap 3

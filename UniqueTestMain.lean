@@ -70,3 +70,7 @@ def main (args : List String) : IO Unit := do
   step "useSplitShared" (Parts.useSplitShared n)
   step "heldTwo" (runHeldTwo n)
   step "flawedAlias" (runFlawedAlias n)
+  step "storedThenTwo" (runStoredThenTwo n)
+  step "overwrittenThenTwo" (runOverwrittenThenTwo n)
+  step "storedThenOne" (runStoredThenOne n)
+  step "heldAcrossSwap" (runHeldAcrossSwap n)

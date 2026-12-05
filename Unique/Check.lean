@@ -71,6 +71,9 @@ structure Obj where
   ctor? : Option Name := none
   /-- Array elements read or stored in this function, by the variable used as index. -/
   slots : List (FVarId × Nat) := []
+  /-- Array elements we know of but can no longer place: the array was reordered or shortened
+  since. It still holds each of them, in some slot, unless that slot was the one dropped. -/
+  strays : List Nat := []
   /-- Array slots currently holding a value that is not unique, by index variable. -/
   flawed : List FVarId := []
   /-- `some deps`: every element is held by this array alone, provided `deps`. -/
@@ -111,7 +114,7 @@ def Obj.total (o : Obj) : Nat := o.holders.foldl (· + ·.2) 0
 def Obj.soleHolder (o : Obj) (x : FVarId) : Bool := o.holders.length == 1 && o.held x == 1
 
 /-- Everything this object holds in a field or a slot. -/
-def Obj.children (o : Obj) : List Nat := o.fields.map (·.2) ++ o.slots.map (·.2)
+def Obj.children (o : Obj) : List Nat := o.fields.map (·.2) ++ o.slots.map (·.2) ++ o.strays
 
 structure St where
   objOf : Std.HashMap FVarId Nat := {}
@@ -195,7 +198,7 @@ def elemsOk (st : St) (x : FVarId) : Option (Array Dep) := do
 /-- The object is gone: its fields and slots no longer hold what they held. -/
 partial def free (st : St) (id : Nat) : St :=
   let o := st.getObj id
-  o.children.foldl (init := st.modifyId id fun o => { o with fields := [], slots := [] })
+  o.children.foldl (init := st.modifyId id fun o => { o with fields := [], slots := [], strays := [] })
     fun st cid =>
       let st := st.modifyId cid fun c => { c with parent := none, loose := false, promised := false }
       let c := st.getObj cid
@@ -305,7 +308,7 @@ def canon (st : St) (roots : Array FVarId) : String := Id.run do
     i := i + 1
     -- Number whatever this object points at before writing it.
     let mut refs : Array Nat := #[]
-    for id in o.parent.toList ++ o.fields.map (·.2) ++ o.slots.map (·.2) ++
+    for id in o.parent.toList ++ o.fields.map (·.2) ++ o.slots.map (·.2) ++ o.strays ++
         (o.closure?.map fun c => c.2.toList.filterMap id).getD [] do
       if !number.contains id then
         number := number.insert id order.size
@@ -322,7 +325,7 @@ def canon (st : St) (roots : Array FVarId) : String := Id.run do
     let slots := sortNames (o.slots.map fun (x, id) => (toString x.name, n id))
     let flawed := (o.flawed.map (toString ·.name)).toArray.qsort (· < ·)
     let closure := o.closure?.map fun (f, caps) => (f, caps.map fun (c : Option Nat) => c.map n)
-    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}/{o.promised}"
+    out := out ++ s!"|{holders}/{ext}/{repr o.deps}/{o.parent.map n}/{o.origin}/{fields}/{o.ctor?}/{slots}/{flawed}/{repr o.elems}/{o.elemsWhy}/{o.partsHeld}/{o.param?}/{closure}/{o.fromCall?}/{o.loose}/{repr o.shape}/{o.fieldWhy}/{o.promised}/{o.strays.map n}"
   return out ++ s!"~{st.pending.bind (number[·]?)}"
 
 end St
@@ -570,7 +573,7 @@ private partial def taint (st : St) (id : Nat) (w : String) : M St := do
   let some pid := (st.getObj id).parent | return st
   let parent := st.getObj pid
   -- An element kept elsewhere costs an array only what it knew about its elements.
-  let viaSlot := parent.slots.any (·.2 == id)
+  let viaSlot := parent.slots.any (·.2 == id) || parent.strays.contains id
   let st := st.modifyId pid fun p =>
     if viaSlot then { p with elems := none, elemsWhy := w }
     else { p with partsHeld := p.partsHeld <|> some w }
@@ -866,14 +869,19 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
     -- The same slot read again is the same object, unless this read may return something else.
     if let (false, some cid) := (ep.orDefault, key?.bind fun k => a.slots.lookup k) then
       return some (hold { st with objOf := st.objOf.insert x cid })
-    -- An element already taken out under another index may be this very one.
-    let out := a.slots.filter fun (_, cid) =>
-      let c := st.getObj cid
-      !c.holders.isEmpty && c.ext == .none
-    let maybeSame := s!"it may be the same element as another one taken out of {arrName}"
+    -- Slots are told apart by index variable, and two variables may name one slot. So an
+    -- element known under another variable, whether read or stored, held or not, may be this
+    -- very one: neither is trusted from here on. A read that may return a default is not even
+    -- trusted to be the element known under its own variable.
+    let out := (a.slots.filter fun (k, _) => ep.orDefault || some k != key?).map (·.2) ++ a.strays
+    let others := out.filter fun cid => (st.getObj cid).ext == .none
+    let maybeSame := s!"it may be the same element as another one of {arrName}, known under a different index"
     let mut st := st
-    for (_, cid) in out do
+    for cid in others do
       st := st.modifyId cid fun c => { c with ext := .shared maybeSame, promised := true }
+    -- A read with no index variable cannot be told apart from anything later.
+    if key?.isNone then
+      st := st.modifyId aid fun a => { a with elems := none, elemsWhy := "one of its elements was read at an index the checker cannot name" }
     let element := s!"it is an element of {arrName}, and"
     let promised := a.elems.isSome
     let origin := s!"an element of {arrName}"
@@ -905,6 +913,14 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
     let key? := if ep.op == .store then var? ep.idx else none
     -- In place: `x` is the same array.
     let mut st := (st.moveRef arr x).modifyId aid (settle ep.handsBack)
+    if ep.op == .store then
+      -- An element known under another variable, or one we can no longer place, may have been
+      -- the one overwritten.
+      let known := (a.slots.filter fun (k', _) => some k' != key?).map (·.2) ++ a.strays
+      for cid in known do
+        if (st.getObj cid).ext == .none then
+          let w := s!"it may have been overwritten: a slot of {arrName} was set under a different index"
+          st := st.modifyId cid fun c => { c with promised := true, ext := .shared w }
     if let some k := key? then
       -- Whatever the slot held is released.
       if let some cid := a.slots.lookup k then st := st.orphan cid
@@ -933,11 +949,13 @@ private def elemOp (st : St) (x : FVarId) (tracked : Bool) (ep : ElemPrim)
   | .keep reorders =>
     unless st.sole arr do return none
     let st := (st.moveRef arr x).modifyId aid (settle ep.handsBack)
-    unless reorders do return some st
-    -- Elements may have changed slots: forget which is where. The array still holds them all.
+    -- Elements may have changed slots (a swap), or the last one is gone (a pop): which is where
+    -- is no longer known. The array still holds them, and one a variable holds is still held.
+    let _ := reorders
     return some <| st.modifyId aid fun a =>
-      if a.flawed.isEmpty then { a with slots := [] }
-      else { a with slots := [], flawed := [], elems := none
+      let a := { a with strays := a.slots.map (·.2) ++ a.strays, slots := [] }
+      if a.flawed.isEmpty then a
+      else { a with flawed := [], elems := none
                     elemsWhy := "one of its slots was set to a value that is not unique" }
 
 /--
