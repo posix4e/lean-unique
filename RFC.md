@@ -6,7 +6,8 @@ Title: RFC: uniqueness annotations (`@* T`)
 
 ### Proposal
 
-Add uniqueness annotations to signatures, checked by the compiler:
+A design for uniqueness annotations on signatures, checked by the compiler, offered as input to
+the design work the roadmap schedules for this period:
 
 ```lean
 def Buf.put (b : @* ByteArray) (x : UInt8) : @* ByteArray := b.push x
@@ -18,12 +19,13 @@ def twice (b : @* ByteArray) : ByteArray × ByteArray := (b.put 1, b.put 2)
 Lean already updates an array in place when it holds the only reference. That is an
 optimisation, and nothing tells the programmer when it copies instead. `@*` makes it a contract.
 "Uniqueness annotations" are on the FRO's
-[roadmap](https://lean-lang.org/fro/roadmap/y4-1/) for this period as design work. This proposal
-is one complete design with a working implementation, so that the discussion has something to
-measure against: a fork at `nightly-2026-12-05`, branch
+[roadmap](https://lean-lang.org/fro/roadmap/y4-1/) for this period as design work, with
+implementation to start in 2027. This is one complete design with a working implementation, so
+that the discussion has something to measure against. It is not proposed for merging as it is: a
+fork at `nightly-2026-12-05`, branch
 [`uniqueness-v2`](https://github.com/posix4e/lean4/tree/uniqueness-v2) of `posix4e/lean4`, which
 builds the compiler and the library with the array primitives annotated. The same change as
-three reviewable commits is branch
+a short series of reviewable commits is branch
 [`uniqueness-pr`](https://github.com/posix4e/lean4/tree/uniqueness-pr), and
 [`tests/elab/unique_example.lean`](https://github.com/posix4e/lean4/blob/uniqueness-pr/tests/elab/unique_example.lean)
 there follows one program from a silent copy to a checked contract. Its design note is
@@ -83,7 +85,7 @@ be released at its last use is owned, which borrow inference has to be told.
     are compiled to the same C as before: the C of the standard library is identical in every
     module the change does not edit, and that of all 36 files of `tests/compile_bench`.
 
-  - **Maintainability**: The check is about 2,300 lines under `Lean/Compiler/LCNF/Uniqueness/`
+  - **Maintainability**: The check is about 2,500 lines under `Lean/Compiler/LCNF/Uniqueness/`
     and touches the compiler in these places, each of which exists because a test failed without
     it:
     - `cse` and the `toLCNF` cache do not merge two calls with a `@*` result, in checked code.
@@ -130,7 +132,7 @@ be released at its last use is owned, which borrow inference has to be told.
   10,000 generated programs are accepted only with it. A contract written on an `@[inline]`
   function is checked at its definition only where the code kept for it can be judged before any
   use (no function or instance among the parameters, no loop or `map` inside).
-- This proposal does not remove any run-time exclusivity check. The measurement in
+- This design does not remove any run-time exclusivity check. The measurement in
   [#13180](https://github.com/leanprover/lean4/pull/13180) suggests the gain would be small.
 
 ### Community Feedback

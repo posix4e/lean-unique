@@ -10,7 +10,7 @@ The prototype is a fork of the compiler at `nightly-2026-12-05`: branch
 design note, with every number below and how it was obtained, is
 [`doc/dev/uniqueness.md`](https://github.com/posix4e/lean4/blob/uniqueness-v2/doc/dev/uniqueness.md)
 on that branch. The fork builds itself and the standard library, with the array primitives
-annotated in `Init`. The same change as three reviewable commits is branch
+annotated in `Init`. The same change as a short series of reviewable commits is branch
 [`uniqueness-pr`](https://github.com/posix4e/lean4/tree/uniqueness-pr). The quickest way in is
 [`tests/elab/unique_example.lean`](https://github.com/posix4e/lean4/blob/uniqueness-pr/tests/elab/unique_example.lean),
 one program followed from a silent copy to a checked contract.
@@ -135,7 +135,7 @@ All on the final commit, against a library compiled by the fork itself.
 | Definitions against the first checker | 140 both accept, 84 both reject, 16 now rejected, 18 now accepted |
 | Library C against the unmodified compiler | identical in 2,838 of 2,864 modules; of the 26 others, 21 are files the fork edits and 5 read a compiler structure that gained a field |
 | `tests/compile_bench`, 36 files | identical C |
-| Test suite | 5,135 of 5,137; the two failures also fail on the unmodified compiler |
+| Test suite | 5,136 of 5,138; the two failures also fail on the unmodified compiler |
 | Types in the library that hold a mark | none |
 
 Cost, in instructions:
@@ -183,7 +183,7 @@ keeps one growing buffer per connection. With this compiler:
   constant `ByteArray.empty`, and one result type marked `@*` that the first prototype had
   inferred.
 - Its benchmark shows what a contract protects. Appending 64 KiB in 17 pieces to the buffer takes
-  5.2 µs when the buffer is held once and 17.0 µs when a second reference exists and each append
+  4.8 µs when the buffer is held once and 16.1 µs when a second reference exists and each append
   copies what came before.
 - The decoder's loop, written as a `for` with an early `return`, is rejected, and rightly: the
   compiled loop takes a second reference to the decoder before each call. It stays a recursion.

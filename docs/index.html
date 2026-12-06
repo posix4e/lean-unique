@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lean-unique: uniqueness types for Lean 4, a prototype</title>
-<meta name="description" content="A prototype of uniqueness types for Lean 4: what it does, how it works, what it found, and what is planned.">
+<title>Uniqueness annotations for Lean 4: a design with a working checker</title>
+<meta name="description" content="A design for uniqueness annotations in Lean 4, built into a fork of the compiler: what the annotation means, where it is checked, what it found and what is open.">
 <style>
   :root {
     --bg: #fbfaf7; --fg: #1d1c1a; --muted: #6b6860; --rule: #e2dfd6;
@@ -57,164 +57,151 @@
 <body>
 <main>
 
-<h1>Uniqueness types for Lean 4, as a prototype</h1>
-<p class="lede">Lean already updates an array in place when it holds the only reference to it. That is
-an optimisation you hope for. This prototype turns it into a contract the compiler checks.</p>
+<h1>Uniqueness annotations for Lean 4</h1>
+<p class="lede">Lean already updates an array in place when it holds the only reference to it.
+That is an optimisation, and nothing tells the programmer when it copies instead. This is a
+design that makes it a contract the compiler checks, built far enough to compile the standard
+library.</p>
 
-<pre><code>def bump (xs : @* Array Nat) (i : Nat) : @* Array Nat := xs.set! i 0
+<pre><code>def Buf.put (b : @* ByteArray) (x : UInt8) : @* ByteArray := b.push x
 
-def twice (xs : @* Array Nat) : Array Nat × Array Nat := (bump xs 0, bump xs 1)
-<span class="err">-- error: `bump` needs `xs` to be unique, but `xs` is used again afterwards,
--- so a second reference to it is kept</span></code></pre>
-
-<p><code>@* T</code> says the value has exactly one reference. On a parameter it is the caller's
-obligation; on a result it is the function's promise. It is metadata on the type, like Lean's own
-<code>@&amp;</code>, so the kernel sees the plain type and every existing theorem still applies.</p>
+def twice (b : @* ByteArray) : ByteArray × ByteArray := (b.put 1, b.put 2)
+<span class="err">-- error: `Buf.put` needs `b` unique (`@*`), but in `twice` the value passed
+-- may have another reference</span></code></pre>
 
 <p class="links">
-  <a href="https://github.com/posix4e/lean-unique">Code</a>
-  <a href="https://github.com/posix4e/lean-unique/blob/main/NOTES.md">Findings</a>
-  <a href="https://github.com/posix4e/lean-unique/tree/main/UniqueTest">Examples</a>
+  <a href="https://github.com/posix4e/lean4/tree/uniqueness-v2">The fork</a>
+  <a href="https://github.com/posix4e/lean4/blob/uniqueness-v2/doc/dev/uniqueness.md">Design note</a>
+  <a href="https://github.com/posix4e/lean-unique/blob/v2-docs/WRITEUP.md">What it found</a>
+  <a href="https://github.com/posix4e/lean4/blob/uniqueness-pr/tests/elab/unique_example.lean">One example, start to finish</a>
 </p>
 
-<h2>Why build it</h2>
-<p>The Lean FRO lists "uniqueness annotations" on its
-<a href="https://lean-lang.org/fro/roadmap/y4-1/">roadmap for September 2026 to February 2027</a>:
-design in this period, implementation from early 2027. The closest prior work, Marc Huisinga's
-<a href="https://github.com/mhuisi/Uniq">2023 thesis</a>, designed a uniqueness type theory and
-checked it against a model of the compiler. It was never connected to the real one, and the
-compiler has changed a good deal since.</p>
-<p>So the aim here is narrow: find out, on the real compiler and without forking it, what such a
-design runs into. The deliverable is the list of findings, with a working checker and a test suite
-as the evidence. It is not meant to become the feature.</p>
+<h2>Why</h2>
+<p>The Lean FRO's <a href="https://lean-lang.org/fro/roadmap/y4-1/">roadmap for September 2026 to
+February 2027</a> lists uniqueness annotations among five compiler items, as design work for that
+period, with implementation to start in 2027. This is one complete design with a working
+implementation, so that the discussion has something to measure against. It is not proposed for
+merging as it is.</p>
 
-<h2>How it works</h2>
+<h2>The annotation</h2>
+<ul>
+  <li><code>@* T</code> on a parameter: the caller passes a value with exactly one reference, and
+    gives it up. On a result: the function returns one.</li>
+  <li><code>@* T</code> on a structure field or a type argument, as in
+    <code>Array (@* Row)</code>: what the holder holds is unique whenever the holder is.</li>
+  <li><code>@*? T</code>: unique if the caller's argument was. It is what a library operation
+    needs that must go on accepting shared values:
+    <code>Array.push (a : @*? Array α) (v : α) : @*? Array α</code>.</li>
+  <li><code>claim% "name" e</code>: <code>e</code> is unique, without proof. The only unchecked
+    escape, and it keeps a run-time test in every build.</li>
+  <li><code>@[unique_prim]</code> on a primitive: its signature is its whole contract, taken on
+    trust as the code of an <code>extern</code> is. 27 primitives of <code>Array</code>,
+    <code>ByteArray</code> and <code>String</code> carry it in <code>Init</code>.</li>
+</ul>
+
+<h2>How it is checked</h2>
 <ol class="steps">
-  <li><strong>Contracts become markers.</strong> The compiler inlines small functions and rewrites
-    loops into helper functions, so "check the contract at the call" has no stable place to happen.
-    Before any optimisation, each <code>@*</code> binder gets a call to Lean's
-    <code>dbgTraceIfShared</code> probe, which travels with the code wherever it ends up.</li>
-  <li><strong>The checker proves no marker can fire.</strong> It runs after the compiler has
-    inserted reference counting and follows every reference: which variables hold one, and what
-    each <code>inc</code>, <code>dec</code>, call and constructor does to that. A marker passes when
-    its argument holds the only reference.</li>
-  <li><strong>Every function gets a summary.</strong> Which parameters must arrive unique, whether
-    the result is unique, which borrowed parameters may come back out. Functions with no annotation
-    are inferred, which is how <code>for</code> loops get checked: they compile to helpers that have
-    no signature to annotate.</li>
-  <li><strong>The markers also run.</strong> If the checker accepts a program and a marker prints
-    <code>shared RC</code> at run time, the checker is wrong. The test suite holds it to that, in
-    the interpreter and as native code, and a mutation check removes checker rules one at a time to
-    confirm the suite notices.</li>
+  <li><strong>Contracts are declared.</strong> Nothing is inferred across a declaration the user
+    wrote, with one exception: one bit per parameter, "this function keeps no reference to this
+    argument", which is what lets <code>b.size</code> leave <code>b</code> unique.</li>
+  <li><strong>On typed code, before reference counting.</strong> The check runs at the end of the
+    compiler's mono phase, before reference counts are inserted and before constants are hoisted.
+    For each tracked value it counts how many live variables hold it.</li>
+  <li><strong>Marks are kept beside a definition, not in its type.</strong> Type checking,
+    unification, tactics and theorem statements never see one.</li>
+  <li><strong>Array slots are not told apart.</strong> A plain <code>xs[i]</code> that is kept
+    makes the elements of <code>xs</code> shared. An element leaves a unique array through a read
+    followed by a store to the same slot, which is what <code>Array.modify</code> and
+    <code>mapM</code> compile to.</li>
+  <li><strong>A run-time marker is the oracle.</strong> A debug option keeps a test for every
+    contract. No accepted program may print it, and everything below was tested against that.</li>
 </ol>
 
-<h3>Fields and elements</h3>
-<p>A field marked <code>@*</code> is held by its structure alone, when the structure is itself
-unique. The same goes for the elements of an array.</p>
-<pre><code>structure Counter where
-  buf : @* Array Nat
-  n : Nat
-
-def Counter.push (c : @* Counter) (v : Nat) : @* Counter :=
-  { c with buf := c.buf.push v, n := c.n + 1 }
-
-def bumpAll (xss : @* Array (@* Array Nat)) : @* Array (@* Array Nat) :=
-  xss.map (bump · 0)</code></pre>
-
-<h3>Inside a result</h3>
-<p>A result can promise what is inside it. The verdict is per constructor, so an error branch that
-is a shared constant does not spoil the <code>ok</code> branch. Written down or inferred.</p>
-<pre><code>def checked (xs : @* Array Nat) (i : Nat) : Except String (@* Array Nat) :=
-  if i &lt; xs.size then .ok (xs.set! i 1) else .error "out of range"
-
-def twice (n : Nat) : @* Array Nat × @* Array Nat := let xs := mk n; (xs, xs)
-<span class="err">-- error: `twice` promises that a value inside its result is unique, but its field
--- `fst` is not unique: `xs` is used again afterwards</span></code></pre>
-
-<h2>On a real program</h2>
-<p>Marking the frame decoder and packet writers of <a href="https://github.com/posix4e/silo-os/pull/3">silo-os</a>,
-a Lean unikernel, found copies that were happening: connection state handed out while a table still
-held it, and buffers grown from a shared empty constant. After the fixes a 64&nbsp;KiB frame arriving
-in 17 pieces took 8.1&nbsp;µs instead of 38.3&nbsp;µs. The checker added about a second to a 31-second
-build, and its run-time markers were inside measurement noise. Measured on one machine, on the
-hosted build. <a href="silo-os.html">The full tables</a>.</p>
-
-<h2>What it has found</h2>
+<h2>What it does and does not give</h2>
 <ul>
-  <li><strong>Using everything once is not enough.</strong> A function that only returns its
-    argument keeps it borrowed and hands back a second reference. A caller that uses each value
-    exactly once can still pass a shared array to an in-place update. Counting uses in the source
-    is unsound; the check has to read the reference counting the compiler emitted.</li>
-  <li><strong>Fresh is not always fresh.</strong> The compiler merges textually identical
-    expressions, so two separately written allocations can be one array. Literals become constants
-    shared by every call.</li>
-  <li><strong>Annotations do not reach the compiler.</strong> Lowering strips all type metadata
-    except <code>@&amp;</code>, and nothing after it has source positions.</li>
-  <li><strong>The library is opaque from outside.</strong> Summaries cannot be computed after the
-    fact for Lean's own library, so most library calls lose the promise. They have to be produced
-    when the library itself is compiled.</li>
-  <li><strong>One pattern covers <code>map</code>, <code>modify</code> and <code>swapAt</code>.</strong>
-    Read the slot, overwrite it with a placeholder, update, store back. Following array slots
-    literally was enough; no special knowledge of <code>map</code> was needed.</li>
-  <li><strong>Borrowing was small once uniqueness existed.</strong> Lean's <code>@&amp;</code>
-    already says "lent"; the checker only had to confirm the borrower kept nothing. The subtle case
-    is keeping a <em>part</em>: the value comes back with one reference while one of its elements
-    has two. Earlier versions of this checker missed that, and the lending tests found it.</li>
-  <li><strong>Closures needed no runtime change.</strong> Calling a closure that has one
-    reference already moves what it captured into the call. The checker only had to learn, per
-    function, whether a function it is given is called once or kept.</li>
-  <li><strong>A real catch.</strong> <code>swapAt!</code> returns its placeholder as if it were the
-    element when the index is out of bounds, and the placeholder is a shared constant. The checker
-    rejects code that relies on it.</li>
+  <li><strong>It does not make programs faster.</strong> Two annotated benchmarks run the same
+    number of instructions as their plain versions (<code>qsort</code> +0.07%,
+    <code>unionfind</code> unchanged). On the decoder of a real program annotating costs 2.1%,
+    because checked code does not inline small functions for their size.</li>
+  <li><strong>What it gives is that a copy cannot appear unnoticed.</strong> Appending 64 KiB in
+    17 pieces to a buffer takes 4.8 µs when the buffer is held once and 16.1 µs when a second
+    reference exists and each append copies what came before.</li>
+  <li><strong>Code that writes no annotation compiles to the same C.</strong> The library's C is
+    identical to the unmodified compiler's in every module the change does not edit, and so is
+    that of all 36 files of <code>tests/compile_bench</code>. Compile time for such code is 0.5%
+    higher on a module of proofs and about 1% on modules of code.</li>
 </ul>
-<p class="note">Each of these has a reproduction in the test suite. The full log is in
-<a href="https://github.com/posix4e/lean-unique/blob/main/NOTES.md">NOTES.md</a>.</p>
 
-<h2>The plan</h2>
+<h2>Results</h2>
 <table>
-  <thead><tr><th></th><th>Step</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>1</td><td>Annotation, markers, and the checker for arrays in first-order code: branches, recursion, <code>for</code> loops, <code>@&amp;</code></td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>2</td><td>Structures with <code>@*</code> fields; arrays with <code>@*</code> elements</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>3</td><td>One function serving both shared and unique elements, by inferring what each summary depends on</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>4</td><td>Closures that capture a unique value: accepted when called once, rejected when called twice</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>5</td><td>A second, source-level pass that places each error on the expression it is about; an option to remove markers once proved</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>6</td><td>Lending with <code>@&amp;</code>: a lent value is still unique afterwards if the borrower kept nothing, not even a part of it</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>7</td><td>Unique values inside a result: pairs, <code>Option</code>, <code>Except</code>, judged constructor by constructor; loops and folds that carry a pair as their state</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>8</td><td>The same checker inside <a href="https://github.com/posix4e/lean4/tree/uniqueness">a fork of the compiler</a>, so the standard library gets summaries: <code>reverse</code>, <code>++</code> and <code>qsort</code> on a unique array are accepted with no annotation in the library</td><td><span class="tag done">DONE</span></td></tr>
-    <tr><td>9</td><td>A machine-checked soundness proof of a model of the checker (about 1,345 theorems so far; fields, array slots and their elements, closures, per-constructor results, promises several fields deep, a result that is the argument). On the test suite it agrees with the checker that runs on 623 of 670 declarations and accepts no program whose marker fires</td><td><span class="tag next">IN PROGRESS</span></td></tr>
-    <tr><td>10</td><td>Dropping reference counts for values proved unique. Measured first by editing compiled C by hand: <a href="https://github.com/posix4e/lean-unique/tree/main/bench">about 9% at best</a>. A wrong verdict today costs a copy, and after this it would cost memory safety</td><td><span class="tag next">PLANNED</span></td></tr>
-    <tr><td>11</td><td>Write-up for the Lean FRO, aimed at mid-January 2027, while their design window is open</td><td><span class="tag next">PLANNED</span></td></tr>
+    <tr><td>Generated programs, 30,000 compilations, as a debug build and again as a normal build</td><td>no accepted program prints the marker</td></tr>
+    <tr><td>Verdicts that change with the inlining threshold</td><td>0 of 10,000 programs</td></tr>
+    <tr><td>The first prototype's suite: 73 runs, the marker fires in 57</td><td>all 57 have a static error</td></tr>
+    <tr><td>Library C against the unmodified compiler</td><td>identical in 2,838 of 2,864 modules; 21 of the others are files the fork edits, 5 read a compiler structure that gained a field</td></tr>
+    <tr><td>Compiler test suite</td><td>5,136 of 5,138; the two failures also fail on the unmodified compiler</td></tr>
+    <tr><td>Types in the library that hold a mark</td><td>none</td></tr>
   </tbody>
 </table>
 
-<h2>What it does not do</h2>
+<h2>What it found about the compiler</h2>
+<p>These are things a design has to face whatever its rules are. Each was found by a test
+failing.</p>
 <ul>
-  <li>Element contracts go one level deep and only for <code>Array</code>.</li>
-  <li>Promises about what is inside a result go one level in. <code>Array.partition</code> cannot
-    promise unique halves, and that is true: it starts from one shared empty array.</li>
-  <li>Most of Lean's library has no summary, so passing a unique value through it is rejected even
-    where it would update in place.</li>
-  <li>A closure that needs something unique can be passed to a function that calls it once. It
-    cannot be stored, partially applied, or passed to a library function.</li>
-  <li>Markers stay in the compiled code by default, one runtime call per <code>@*</code> binder.
-    <code>set_option unique.strip true</code> removes them from functions the checker accepted,
-    and with them the run-time second line of defence.</li>
-  <li>Errors are placed by looking up names in the source. When the checker's finding is about a
-    compiler temporary, the error falls back to the declaration.</li>
-  <li>It is pinned to Lean 4.36.0 and built on compiler internals that change between releases.</li>
-  <li>Nothing here is proved sound. The evidence is that static verdicts and run-time behaviour
-    agree on every example in the suite. Ten soundness holes have been found and fixed so far: five by writing adversarial cases the
-    suite did not have, three by proving a model of the checker, and two by generating random programs.
-    Dropping the run-time checks for values proved unique was measured before being built: about 9% at
-    best, in loops that do nothing else. It is not built.</li>
+  <li><strong>A mark cannot live in the type.</strong> Kept as metadata, the way
+    <code>@&amp;</code> is, it changed the C of 28 library modules that write no annotation and
+    showed up in the statements of library theorems.</li>
+  <li><strong>The debug build is not the code that ships.</strong> A run-time marker makes its
+    parameter owned. Without one, a <code>@*</code> parameter that is only read was borrowed, and
+    a value read out of it had two references. Every hunt is now run both ways.</li>
+  <li><strong>The optimiser moves what the check depends on.</strong> Five passes needed a rule:
+    merging identical allocations, hoisting them into constants, floating a read past a
+    contract, and dropping parameters a contract names by position.</li>
+  <li><strong>Small functions leak their bodies.</strong> With size-based inlining on, 121 of
+    10,000 generated programs changed verdict with the threshold. In checked code the compiler
+    now expands only what the source says to expand.</li>
 </ul>
 
+<h2>On a real program</h2>
+<p><a href="https://github.com/posix4e/silo-os">silo-os</a> is a unikernel written in Lean. Built
+with the fork, its decoder path needed three source changes, the rest of the package (18
+executables and its proofs) built unchanged, and its tests pass. It also found a fault in the
+check that no test had. Handing a buffer to a device instead of copying it was tried on the same
+package: misuse is refused at compile time, and it saved 5 to 13% of cycles per packet on a
+send, next to 42 to 46% from tidying that needs no annotation.</p>
+
+<h2>What is open</h2>
+<ul>
+  <li><strong>There is no soundness proof of this check.</strong> The earlier prototype has a
+    machine-checked proof of a model of a different check; its proved checker was run over what
+    this one accepts, as a second opinion, and found one hole, since fixed.</li>
+  <li>An explicit <code>@[inline]</code> can change a verdict: 521 of 10,000 generated programs
+    are accepted only with it.</li>
+  <li>Closures, recursive types, and which polymorphic functions may be used at a unique
+    type.</li>
+  <li>A reference cannot hold a unique value and give it back, and a unique state in a monad
+    cannot be read with <code>get</code>.</li>
+  <li>Errors are placed at the call where the elaborator recorded one; under separate
+    compilation the message has no position.</li>
+</ul>
+<p>The full list is section 12 of the
+<a href="https://github.com/posix4e/lean4/blob/uniqueness-v2/doc/dev/uniqueness.md">design
+note</a>.</p>
+
+<h2>What came before</h2>
+<p>This repository holds the first prototype: a Lake package for Lean 4.36 that checked
+uniqueness <em>after</em> reference counting was inserted and inferred a summary for every
+function. It had ten soundness holes, none found by its hand-written tests, four of them from
+one cause: rules that told array slots apart by index. About twenty of its verdicts were
+properties of the compiled code and not of the program. The second version was designed around
+those two lessons, and the first prototype's suite and program generators are now its tests.
+Its notes are in <a href="https://github.com/posix4e/lean-unique/blob/main/NOTES.md">NOTES.md</a>.</p>
+
 <h2>Try it</h2>
-<pre><code>git clone https://github.com/posix4e/lean-unique
-cd lean-unique
-scripts/test      # static verdicts, interpreted run, native run
-scripts/mutate    # break one checker rule at a time; the suite must fail</code></pre>
+<pre><code>git clone -b uniqueness-v2 https://github.com/posix4e/lean4 &amp;&amp; cd lean4
+cmake --preset release &amp;&amp; make -j$(nproc) -C build/release
+build/release/stage1/bin/lean tests/elab/unique_check.lean       # the rules
+python3 script/uniqueness/hunt 1 20 100                          # generated programs</code></pre>
 
 <footer>
   Prior art: Marc Huisinga, <em>Static Uniqueness Analysis for the Lean 4 Theorem Prover</em> (KIT, 2023);
