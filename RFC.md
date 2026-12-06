@@ -71,9 +71,11 @@ parameter is not incremented when it is dead after the call; and a parameter the
 be released at its last use is owned, which borrow inference has to be told.
 
   - **User Experience**: A program that depends on updating in place can say so, and is told at
-    compile time when it does not hold. The error names the function and the binder. Annotating
-    costs nothing at run time (`qsort` +0.07% instructions, `unionfind` unchanged, annotated
-    against plain) and gains nothing in speed: the gain is that a copy cannot appear silently. A
+    compile time when it does not hold. The error is placed at the call. Annotating
+    costs nothing on two benchmarks (`qsort` +0.07% instructions, `unionfind` unchanged,
+    annotated against plain) and 2.1% on the decoder benchmark of a real program, where checked
+    code no longer inlines small functions for their size. It gains nothing in speed: the gain
+    is that a copy cannot appear silently. A
     debug option keeps a run-time test for every contract.
 
   - **Beneficiaries**: Code whose performance rests on arrays and byte arrays being updated in
@@ -103,8 +105,9 @@ be released at its last use is owned, which borrow inference has to be told.
 **What it costs**
 
 - Compile time for code that writes no annotation: +0.5% instructions on a module of proofs,
-  +2% to +3% on modules of code. Under a fifth of that is in the check's own code; the rest is
-  spread over the compiler and is not yet explained.
+  about +1% on modules of code (+1.3% on `Lean.Meta.SynthInstance`). The largest piece, 0.3, is
+  an analysis that runs on every function because a caller in another module may need its
+  answer.
 - A stage0 update, since `Init` uses the syntax.
 
 **What is open**
@@ -112,8 +115,10 @@ be released at its last use is owned, which borrow inference has to be told.
 - There is no soundness proof of this check. An earlier prototype has a machine-checked proof of
   a model of a different check, over reference-counted code; its checker was run over what this
   one accepts and found one hole, since fixed.
-- Diagnostics: the intermediate code has no source positions, and under separate compilation
-  the check runs in `leanir`.
+- Diagnostics: the intermediate code has no source positions. The elaborator records where a
+  declaration names a function that has a contract, and an error is reported there; where it
+  names the function several times the first place is shown and the message says so. Under
+  separate compilation the check runs in `leanir` and has no position.
 - Closures called once, recursive types, and which polymorphic functions may be instantiated at
   a unique type.
 - References and tasks: `IO.Ref.swap` has no contract, so a reference cannot hold a unique value
@@ -121,8 +126,10 @@ be released at its last use is owned, which borrow inference has to be told.
 - A unique state in a monad cannot be read with `get`.
 - Two reads (`Array.get!Internal` and its borrowed twin) and the two halves of taking an element
   out are still named in the checker: no signature can describe them yet.
-- Whether an explicit `@[inline]` should be allowed to change a verdict. Here it is, and 665 of
-  10,000 generated programs are accepted only with it.
+- Whether an explicit `@[inline]` should be allowed to change a verdict. Here it is, and 521 of
+  10,000 generated programs are accepted only with it. A contract written on an `@[inline]`
+  function is checked at its definition only where the code kept for it can be judged before any
+  use (no function or instance among the parameters, no loop or `map` inside).
 - This proposal does not remove any run-time exclusivity check. The measurement in
   [#13180](https://github.com/leanprover/lean4/pull/13180) suggests the gain would be small.
 

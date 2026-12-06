@@ -133,7 +133,7 @@ All on the final commit, against a library compiled by the fork itself.
 | Verdicts that differ at `compiler.small` 0 or 50 | 0 of 10,000 programs |
 | First prototype's suite: 73 runs, the marker fires in 57 | all 57 have a static error |
 | Definitions against the first checker | 140 both accept, 84 both reject, 16 now rejected, 18 now accepted |
-| Library C against the unmodified compiler | identical in 2,843 of 2,864 modules; the 21 others are files the fork edits |
+| Library C against the unmodified compiler | identical in 2,838 of 2,864 modules; of the 26 others, 21 are files the fork edits and 5 read a compiler structure that gained a field |
 | `tests/compile_bench`, 36 files | identical C |
 | Test suite | 5,135 of 5,137; the two failures also fail on the unmodified compiler |
 | Types in the library that hold a mark | none |
@@ -144,16 +144,22 @@ Cost, in instructions:
 |---|---|---|---|
 | `qsort 400`, annotated against plain | 15,716,326,876 | 15,726,725,353 | +0.07% |
 | `unionfind 3000000`, annotated against plain | 24,788,196,284 | 24,788,197,156 | +0.000004% |
-| compiling `Init.Data.Array.Lemmas` | 38.82 G | 39.06 G | +0.6% |
-| compiling `Lean.Elab.Do.Legacy` | 29.65 G | 30.29 G | +2.2% |
-| compiling `Lean.Meta.SynthInstance` | 12.78 G | 13.18 G | +3.2% |
+| compiling `Init.Data.Array.Lemmas` | 38.76 G | 38.96 G | +0.5% |
+| compiling `Lean.Elab.Do.Legacy` | 29.66 G | 29.98 G | +1.1% |
+| compiling `Lean.Meta.SynthInstance` | 12.78 G | 12.94 G | +1.3% |
 
-Annotating costs nothing at run time and gains nothing: the gain is that an update in place
-cannot silently become a copy. Compile time is the one cost to code that writes no annotation,
-half a percent on proofs and two to three percent on code. It is only partly explained. Sampled
-by instruction, the check's own code is 0.3% of the heaviest module and a scan of the constants
-each definition uses another 0.2%; the rest is spread over memory management and the compiler's
-own bookkeeping, and what triggers it has not been found.
+Annotating gains nothing in speed: the gain is that an update in place cannot silently become a
+copy. On these two benchmarks it also costs nothing. On silo-os (below) it costs 2.1%: its
+decoder benchmark runs 758.2 M instructions annotated and 742.8 M with every mark removed, both
+built by this compiler, in part because checked code does not inline small functions for their
+size, so that no threshold decides a verdict. Compile time is the one cost to code that writes no annotation,
+half a percent on proofs and about one percent on code. Sampled by instruction with call graphs,
+the 1.3% of the heaviest module is mostly accounted for: 0.3 is an analysis that runs on every
+function because a caller in another module may need its answer, 0.2 is finding out whether a
+definition asks for a unique value at all, 0.1 is removing marks from the function types the
+elaborator infers, 0.1 is looking for marks in each declared type. An earlier state cost 3.2%
+there; most of that was the same work done again for every definition, because each is compiled
+on an environment branch of its own and the check's caches did not outlive the branch.
 
 For comparison, the Lean team's own static uniqueness analysis
 ([leanprover/lean4#13180](https://github.com/leanprover/lean4/pull/13180), closed unmerged)
@@ -187,6 +193,14 @@ keeps one growing buffer per connection. With this compiler:
   structure with a single `@*` field, and such a structure, being represented by its field, was
   read as marked wherever its type was written. A declaration with no mark in it had a contract
   nobody had declared.
+- Handing a buffer to a device instead of copying it was tried on the same package (branch
+  `direct-memory`): one step of its virtqueue driver written four ways. The contract is on an
+  `@[extern]` declaration, `Hw.lend (buffer : @* ByteArray)`, and the check followed it with no
+  change; reading, writing, keeping or lending a buffer again after the device has it is refused
+  at compile time. In cycles per packet, writing the queue's tables properly, which needs no
+  annotation, saved 42 to 46%; lending the buffer saved a further 5 to 13% on a send and at most
+  6% on a receive. The device was a function in the same process and the buffers were ordinary
+  heap objects, so this says what the copies cost the driver and nothing about a real device.
 
 ## 5. What is not known
 
@@ -197,10 +211,20 @@ keeps one growing buffer per connection. With this compiler:
   own type), and none of them prints the marker when run. It found one real hole, described in
   section 2.
 - **13 of 10,000 generated programs** are accepted with nothing inlined and rejected with
-  `@[inline]` on every helper. One was read; both verdicts are sound there.
-- **Diagnostics.** The intermediate code has no source positions. An error names the declaration
-  and the binder. Under `compiler.postponeCompile` the check runs in `leanir` and the message has
-  no position at all.
+  `@[inline]` on every helper. All 13 were read and are one pattern: an element is named, the
+  array is updated in place, and a field of the element is read afterwards. Without inlining the
+  compiler moves that read before the update, and the alias is dead in time. Both verdicts are
+  sound.
+- **Diagnostics.** The intermediate code has no source positions. The elaborator records where a
+  declaration names a function that has a contract, and an error about a call is reported there.
+  Where the declaration names the function several times, the first place is shown and the
+  message says so and names the variable passed; which call it is cannot be told. Under
+  `compiler.postponeCompile` the check runs in `leanir` and the message has no position at all.
+- **Contracts on `@[inline]` functions.** Such a function is judged where it is used. Its own
+  contract is also checked at its definition, but only where the code the compiler keeps for it
+  can be judged before any use: no function or instance among its parameters, and no loop or
+  `map` inside. Elsewhere a wrong contract shows only at the uses. Of 10,000 generated programs,
+  521 are accepted only with `@[inline]` on their helpers.
 - **Closures.** A captured unique value has escaped. A closure called exactly once could keep it.
 - **Recursive types.** `List (@* T)` and trees are not tracked.
 - **Polymorphism.** Type variables of an ordinary polymorphic function are instantiated without
