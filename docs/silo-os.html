@@ -169,8 +169,8 @@ Building the checker itself takes 3.4 s, once.</p>
   <li>Nothing was measured in an enclave. Memory and vsock costs there are different.</li>
   <li>No secret is under a contract here: silo-os holds none, and the signer built on it was left
     untouched in this measurement. A follow-up branch puts cryptographic secrets on top of
-    <code>@*</code> (<a href="./secret.html">Secrets on top of uniqueness</a>; interactive binary
-    audit in <a href="./inspector.html">Inspector</a>; full plan in
+    <code>@*</code> (<a href="./secret.html">Secrets on top of uniqueness</a>; a hand-written
+    mock-up of a binary audit interface in <a href="./inspector.html">Inspector</a>; full plan in
     <a href="./roadmap.html">Roadmap</a>).</li>
   <li>The socket and endpoint types are not under contract. Their functions return pairs, which the
     checker does not see through.</li>

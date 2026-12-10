@@ -297,13 +297,14 @@ structure Fe where
 -- or `@&` (non-escaping borrow); shared reference-counted `@[secret]` values are forbidden
 ```
 
-Because `m_rc > 1` is forbidden on `@[secret]` heap objects, every drop unconditionally calls
-`lean_wipe_free_ctor` (`memzero_explicit` + `lean_free_small_object` with zero refcount checks),
-in-place `reset`/`reuse` elides `isShared` and its cold allocation path completely, and
+The uniqueness checker rejects sharing a secret. In the cases tested, drops of a whole owned
+secret emit `lean_wipe_free_ctor` (`memzero_explicit` + `lean_free_small_object` with zero
+refcount checks); known gaps are tracked in lean-unique #1 and #2. In-place `reset`/`reuse`
+elides `isShared` and its cold allocation path, and
 `LEAN_SECRET_FN_ATTR` sets per-function `no-sse,no-mmx` / `+nofp+nosimd` and
 `zero_call_used_regs("used")`. Full examples and x86-64 `-O3` assembly measurements are on the
-[secrets page](docs/secret.html), with an interactive lifted-assembly and `leancov` workbench
-preview in [docs/inspector.html](docs/inspector.html) and the cross-project Lean FRO Y4-1 (2027)
+[secrets page](docs/secret.html), with a hand-written mock-up of a planned lifted-assembly and
+`leancov` workbench in [docs/inspector.html](docs/inspector.html) and the cross-project Lean FRO Y4-1 (2027)
 plan in [docs/roadmap.html](docs/roadmap.html).
 
 ## 9. Reproducing
