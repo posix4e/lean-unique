@@ -26,13 +26,17 @@ It judges typed code before reference counting is inserted, infers nothing acros
 and has no rule that tells array slots apart. This repository is the first prototype; its test
 suite and random-program generators are what the second version is tested against. A follow-up
 branch, `secret-v1`, layers `@[secret]` on top of `@*` for constant-time and deterministically
-wiped cryptographic types ([docs/secret.html](docs/secret.html)).
+wiped cryptographic types ([docs/secret.html](docs/secret.html)), paired with an interactive
+binary-secrecy and `leancov` workbench preview ([docs/inspector.html](docs/inspector.html)) and
+the cross-project 2027 roadmap ([docs/roadmap.html](docs/roadmap.html)).
 
 This is a prototype, written to learn what the design costs before the Lean FRO builds the real
 thing ("uniqueness annotations" are on its
 [Sep 2026 – Feb 2027 roadmap](https://lean-lang.org/fro/roadmap/y4-1/)). It handles arrays,
 arrays of arrays and structures, in first-order code. What it found along the way is in [NOTES.md](NOTES.md). The plan and its status are at
-<https://posix4e.github.io/lean-unique/>.
+<https://posix4e.github.io/lean-unique/> (including the interactive
+[Inspector](https://posix4e.github.io/lean-unique/inspector.html) and
+[Roadmap](https://posix4e.github.io/lean-unique/roadmap.html)).
 
 Fields can carry the contract too. A `@*` field is held by its structure alone, when the structure
 is itself unique, so this update happens in place and the checker can say so:

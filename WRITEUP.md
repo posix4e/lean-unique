@@ -302,7 +302,9 @@ Because `m_rc > 1` is forbidden on `@[secret]` heap objects, every drop uncondit
 in-place `reset`/`reuse` elides `isShared` and its cold allocation path completely, and
 `LEAN_SECRET_FN_ATTR` sets per-function `no-sse,no-mmx` / `+nofp+nosimd` and
 `zero_call_used_regs("used")`. Full examples and x86-64 `-O3` assembly measurements are on the
-[secrets page](docs/secret.html).
+[secrets page](docs/secret.html), with an interactive lifted-assembly and `leancov` workbench
+preview in [docs/inspector.html](docs/inspector.html) and the cross-project Lean FRO Y4-1 (2027)
+plan in [docs/roadmap.html](docs/roadmap.html).
 
 ## 9. Reproducing
 

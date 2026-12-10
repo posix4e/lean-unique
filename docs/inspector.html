@@ -1,0 +1,2490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspector Preview: Binary Secrecy &amp; leancov Workbench — lean-unique</title>
+<meta name="description" content="Interactive static preview of the unified Lean developer workbench: Lean 4 source, stage0 vs. stage1 C diff, lifted x86-64 Lprog scrubber, live register taint, stack/heap heatmap, leancov mutants, and verified UI truthfulness invariants.">
+<style>
+  :root {
+    --bg: #fbfaf7;
+    --surface: #ffffff;
+    --surface-2: #f6f4ee;
+    --fg: #1d1c1a;
+    --muted: #6b6860;
+    --rule: #e2dfd6;
+    --code-bg: #f1eee6;
+    --accent: #1f5fa8;
+    --accent-bg: rgba(31, 95, 168, 0.10);
+    --accent-bd: rgba(31, 95, 168, 0.34);
+    --ok: #2f7a4b;
+    --ok-bg: rgba(47, 122, 75, 0.12);
+    --ok-bd: rgba(47, 122, 75, 0.38);
+    --todo: #9a6a12;
+    --todo-bg: rgba(154, 106, 18, 0.12);
+    --todo-bd: rgba(154, 106, 18, 0.38);
+    --err: #a8322a;
+    --err-bg: rgba(168, 50, 42, 0.11);
+    --err-bd: rgba(168, 50, 42, 0.40);
+    --hl-line: rgba(31, 95, 168, 0.13);
+    --shadow: 0 1px 2px rgba(29, 28, 26, 0.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16171a;
+      --surface: #1c1e22;
+      --surface-2: #22252a;
+      --fg: #e6e3dc;
+      --muted: #9a968c;
+      --rule: #2c2e33;
+      --code-bg: #1f2125;
+      --accent: #7fb2ee;
+      --accent-bg: rgba(127, 178, 238, 0.14);
+      --accent-bd: rgba(127, 178, 238, 0.40);
+      --ok: #6fc18d;
+      --ok-bg: rgba(111, 193, 141, 0.14);
+      --ok-bd: rgba(111, 193, 141, 0.42);
+      --todo: #d9a94e;
+      --todo-bg: rgba(217, 169, 78, 0.14);
+      --todo-bd: rgba(217, 169, 78, 0.42);
+      --err: #ee8a80;
+      --err-bg: rgba(238, 138, 128, 0.15);
+      --err-bd: rgba(238, 138, 128, 0.44);
+      --hl-line: rgba(127, 178, 238, 0.17);
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.55 Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  code, pre, .mono {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  .ui { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+
+  .shell {
+    max-width: 94rem;
+    margin: 0 auto;
+    padding: 1.5rem 1.25rem 3.5rem;
+  }
+
+  /* Consistent site navigation bar */
+  .topnav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem 1.15rem;
+    padding-bottom: .9rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--rule);
+    font: .9rem/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .topnav .brand {
+    font-weight: 700;
+    color: var(--fg);
+    text-decoration: none;
+    letter-spacing: -.01em;
+    margin-right: .35rem;
+  }
+  .topnav a {
+    text-decoration: none;
+    color: var(--muted);
+  }
+  .topnav a:hover { color: var(--accent); text-decoration: underline; }
+  .topnav a[aria-current="page"] {
+    color: var(--fg);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem 2rem;
+    margin-bottom: 1.25rem;
+  }
+  .hero h1 {
+    font-size: 1.85rem;
+    line-height: 1.15;
+    margin: 0 0 .35rem;
+    letter-spacing: -.012em;
+  }
+  .hero .lede {
+    font-size: 1.02rem;
+    color: var(--muted);
+    margin: 0;
+    max-width: 54rem;
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    font: 500 .76rem/1.2 ui-sans-serif, system-ui, sans-serif;
+    color: var(--muted);
+  }
+  .meta-pill {
+    padding: .25rem .55rem;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    white-space: nowrap;
+  }
+
+  /* Invariant Bar */
+  .invariant-bar {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--ok);
+    border-radius: 8px;
+    padding: .85rem 1rem;
+    margin-bottom: 1rem;
+    box-shadow: var(--shadow);
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .invariant-bar.is-fail {
+    border-left-color: var(--err);
+  }
+  .inv-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem 1rem;
+    margin-bottom: .65rem;
+  }
+  .inv-title-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .55rem;
+  }
+  .badge-verdict {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .26rem .62rem;
+    border-radius: 5px;
+    font-size: .74rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    border: 1px solid transparent;
+  }
+  .badge-verdict.ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border-color: var(--ok-bd);
+  }
+  .badge-verdict.err {
+    background: var(--err-bg);
+    color: var(--err);
+    border-color: var(--err-bd);
+  }
+  .inv-theorem {
+    font-size: .8rem;
+    color: var(--muted);
+  }
+  .inv-theorem code {
+    color: var(--fg);
+    background: var(--code-bg);
+    padding: .12rem .35rem;
+    border-radius: 4px;
+    font-size: .78rem;
+  }
+
+  .neg-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    cursor: pointer;
+    user-select: none;
+    padding: .3rem .65rem;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    font-size: .78rem;
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .neg-toggle.active {
+    background: var(--err-bg);
+    border-color: var(--err-bd);
+    color: var(--err);
+  }
+  .neg-toggle input {
+    accent-color: var(--err);
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .inv-clauses {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .5rem;
+  }
+  .inv-clause {
+    padding: .42rem .58rem;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    font-size: .76rem;
+    line-height: 1.3;
+  }
+  .inv-clause.pass {
+    border-color: var(--ok-bd);
+    background: var(--ok-bg);
+  }
+  .inv-clause.fail {
+    border-color: var(--err-bd);
+    background: var(--err-bg);
+  }
+  .inv-clause .cl-pred {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: .72rem;
+    color: var(--muted);
+    display: block;
+    margin-bottom: .12rem;
+  }
+  .inv-clause .cl-val {
+    font-weight: 700;
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .3rem;
+  }
+  .inv-clause.pass .cl-mark { color: var(--ok); }
+  .inv-clause.fail .cl-mark { color: var(--err); }
+
+  /* Workbench Grid */
+  .workbench {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: .8rem;
+    box-shadow: var(--shadow);
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .sidebar-hd {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: .55rem;
+  }
+  .sidebar-hd h2 {
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--muted);
+    margin: 0;
+  }
+  .sidebar-hd span {
+    font-size: .74rem;
+    color: var(--muted);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-bottom: .75rem;
+  }
+  .filter-btn {
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: .24rem .6rem;
+    font: 600 .74rem/1.2 ui-sans-serif, system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .filter-btn:hover { color: var(--fg); border-color: var(--accent-bd); }
+  .filter-btn.active {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+  @media (prefers-color-scheme: dark) {
+    .filter-btn.active { color: #10151c; }
+  }
+
+  .sym-list {
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+  }
+  .sym-card {
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    padding: .62rem .68rem;
+    background: var(--bg);
+    color: var(--fg);
+    cursor: pointer;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    transition: border-color .12s ease, background-color .12s ease;
+  }
+  .sym-card:hover { border-color: var(--accent-bd); background: var(--surface-2); }
+  .sym-card.active {
+    border-color: var(--accent);
+    background: var(--accent-bg);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .sym-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+    margin-bottom: .24rem;
+  }
+  .sym-name {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: .79rem;
+    font-weight: 700;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pill {
+    display: inline-block;
+    padding: .12rem .42rem;
+    border-radius: 4px;
+    font-size: .66rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .pill.err { background: var(--err-bg); color: var(--err); border-color: var(--err-bd); }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); }
+  .pill.accent { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-bd); }
+  .pill.todo { background: var(--todo-bg); color: var(--todo); border-color: var(--todo-bd); }
+  .sym-sub {
+    font-size: .74rem;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+
+  /* Main workspace column */
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    gap: .9rem;
+    min-width: 0;
+  }
+
+  /* Symbol Context Banner */
+  .sym-banner {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: .8rem 1rem;
+    box-shadow: var(--shadow);
+  }
+  .sym-banner-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    margin-bottom: .35rem;
+  }
+  .sym-banner h2 {
+    margin: 0;
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: 1rem;
+    line-height: 1.3;
+  }
+  .sym-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .metric-chip {
+    font-size: .72rem;
+    font-weight: 600;
+    padding: .16rem .48rem;
+    border-radius: 4px;
+    background: var(--code-bg);
+    color: var(--fg);
+    border: 1px solid var(--rule);
+  }
+  .sym-desc {
+    margin: 0;
+    font-size: .92rem;
+    color: var(--muted);
+  }
+
+  /* Synchronized 3-Pane Grid */
+  .panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.18fr);
+    gap: .85rem;
+    align-items: stretch;
+  }
+  .pane {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .pane-hd {
+    padding: .55rem .8rem;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem .6rem;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .pane-title {
+    font-size: .76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--fg);
+  }
+  .pane-sub {
+    font-size: .72rem;
+    color: var(--muted);
+  }
+
+  .code-scroll {
+    flex: 1;
+    overflow: auto;
+    max-height: 24.5rem;
+    background: var(--code-bg);
+    padding: .45rem 0;
+    font: .77rem/1.55 "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  .code-line {
+    display: flex;
+    align-items: baseline;
+    gap: .55rem;
+    padding: .08rem .75rem .08rem .55rem;
+    white-space: pre;
+    border-left: 3px solid transparent;
+  }
+  .code-line.hl {
+    background: var(--hl-line);
+    border-left-color: var(--accent);
+  }
+  .code-line.diff-del {
+    background: var(--err-bg);
+    border-left-color: var(--err);
+  }
+  .code-line.diff-add {
+    background: var(--ok-bg);
+    border-left-color: var(--ok);
+  }
+  .code-line.diff-del.hl,
+  .code-line.diff-add.hl {
+    box-shadow: inset 0 0 0 1px var(--accent-bd);
+  }
+  .ln {
+    min-width: 1.5rem;
+    text-align: right;
+    color: var(--muted);
+    user-select: none;
+    flex-shrink: 0;
+    font-size: .7rem;
+  }
+  .src-txt {
+    flex: 1;
+    min-width: 0;
+  }
+  .cov-tag {
+    flex-shrink: 0;
+    font: 600 .66rem/1.2 ui-sans-serif, system-ui, sans-serif;
+    padding: .08rem .35rem;
+    border-radius: 3px;
+    background: var(--ok-bg);
+    color: var(--ok);
+    border: 1px solid var(--ok-bd);
+  }
+  .cov-tag.warn {
+    background: var(--err-bg);
+    color: var(--err);
+    border-color: var(--err-bd);
+  }
+
+  /* Syntax tokens */
+  .tok-attr { color: var(--accent); font-weight: 700; }
+  .tok-own { color: var(--ok); font-weight: 700; }
+  .tok-borrow { color: var(--todo); font-weight: 700; }
+  .tok-declass { color: var(--err); font-weight: 700; }
+  .tok-cmt { color: var(--muted); font-style: italic; }
+
+  /* leancov panel inside Pane 1 */
+  .leancov-box {
+    border-top: 1px solid var(--rule);
+    background: var(--surface);
+    padding: .65rem .8rem;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: .76rem;
+  }
+  .leancov-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .45rem;
+    margin-bottom: .5rem;
+  }
+  .leancov-scores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+  }
+  .mutant-toggle-group {
+    display: inline-flex;
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .mut-btn {
+    border: 0;
+    background: var(--surface-2);
+    color: var(--muted);
+    padding: .22rem .5rem;
+    font: 600 .71rem/1.2 ui-sans-serif, system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .mut-btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
+  .mut-btn.active.warn {
+    background: var(--err);
+    color: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    .mut-btn.active { color: #10151c; }
+    .mut-btn.active.warn { color: #1c0f0e; }
+  }
+  .mutant-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem;
+  }
+  .mutant-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem;
+    padding: .28rem .45rem;
+    border-radius: 4px;
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    font-size: .71rem;
+  }
+  .mutant-row.surviving {
+    border-color: var(--err-bd);
+    background: var(--err-bg);
+  }
+  .mutant-row code {
+    background: none;
+    padding: 0;
+    font-size: .69rem;
+  }
+
+  /* Scrubber Controls (Pane 3) */
+  .scrubber-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+    padding: .5rem .75rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--rule);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .btn {
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    color: var(--fg);
+    border-radius: 5px;
+    padding: .28rem .56rem;
+    font: 600 .74rem/1.2 ui-sans-serif, system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+  @media (prefers-color-scheme: dark) {
+    .btn.primary { color: #10151c; }
+  }
+  .btn.hazard {
+    background: var(--err-bg);
+    color: var(--err);
+    border-color: var(--err-bd);
+  }
+  .btn.hazard.clean-jump {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border-color: var(--ok-bd);
+  }
+  .step-counter {
+    margin-left: auto;
+    font-size: .74rem;
+    font-weight: 600;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .asm-list {
+    flex: 1;
+    overflow: auto;
+    max-height: 19.5rem;
+    background: var(--code-bg);
+    padding: .35rem 0;
+    font: .76rem/1.5 "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  .asm-row {
+    width: 100%;
+    border: 0;
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .24rem .65rem .24rem .5rem;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+  }
+  .asm-row:hover { background: var(--surface-2); }
+  .asm-row.active {
+    background: var(--hl-line);
+    border-left-color: var(--accent);
+    font-weight: 600;
+  }
+  .asm-row.is-hazard:not(.active) {
+    background: var(--err-bg);
+    border-left-color: var(--err);
+  }
+  .asm-addr {
+    color: var(--muted);
+    font-size: .69rem;
+    min-width: 2.3rem;
+    flex-shrink: 0;
+  }
+  .asm-insn {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .asm-tag {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: .62rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    padding: .08rem .34rem;
+    border-radius: 3px;
+    text-transform: uppercase;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+  }
+  .asm-tag.err { background: var(--err-bg); color: var(--err); border-color: var(--err-bd); }
+  .asm-tag.sec { background: var(--err-bg); color: var(--err); border-color: var(--err-bd); }
+  .asm-tag.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); }
+  .asm-tag.accent { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-bd); }
+  .asm-tag.muted { background: var(--surface-2); color: var(--muted); border-color: var(--rule); }
+
+  .step-note {
+    border-top: 1px solid var(--rule);
+    background: var(--surface);
+    padding: .58rem .8rem;
+    font: .8rem/1.45 ui-sans-serif, system-ui, sans-serif;
+    color: var(--fg);
+  }
+  .step-note strong { color: var(--accent); }
+
+  /* Telemetry Bottom Grid */
+  .telemetry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: .85rem;
+  }
+  .tel-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: .75rem .9rem;
+    box-shadow: var(--shadow);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+  .tel-hd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+    margin-bottom: .65rem;
+  }
+  .tel-hd h3 {
+    margin: 0;
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--fg);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    font-size: .69rem;
+    color: var(--muted);
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+  }
+  .dot {
+    width: .56rem;
+    height: .56rem;
+    border-radius: 2px;
+    display: inline-block;
+    border: 1px solid transparent;
+  }
+  .dot.pub { background: var(--surface-2); border-color: var(--rule); }
+  .dot.sec { background: var(--err-bg); border-color: var(--err); }
+  .dot.obj { background: var(--accent-bg); border-color: var(--accent); }
+  .dot.clr { background: var(--ok-bg); border-color: var(--ok); }
+
+  .reg-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .45rem;
+  }
+  .reg-cell {
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: .45rem .52rem;
+    background: var(--surface-2);
+    transition: background-color .15s ease, border-color .15s ease;
+  }
+  .reg-cell.st-Sec { background: var(--err-bg); border-color: var(--err-bd); }
+  .reg-cell.st-ObjPtr { background: var(--accent-bg); border-color: var(--accent-bd); }
+  .reg-cell.st-Cleared { background: var(--ok-bg); border-color: var(--ok-bd); }
+  .reg-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem;
+    margin-bottom: .18rem;
+  }
+  .reg-name {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: .77rem;
+    font-weight: 700;
+  }
+  .reg-taint {
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    padding: .06rem .3rem;
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--muted);
+    border: 1px solid var(--rule);
+  }
+  .reg-cell.st-Sec .reg-taint { color: var(--err); border-color: var(--err-bd); }
+  .reg-cell.st-ObjPtr .reg-taint { color: var(--accent); border-color: var(--accent-bd); }
+  .reg-cell.st-Cleared .reg-taint { color: var(--ok); border-color: var(--ok-bd); }
+  .reg-val {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: .69rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .extra-reg-note {
+    margin-top: .55rem;
+    padding: .38rem .55rem;
+    border-radius: 5px;
+    background: var(--code-bg);
+    font-size: .74rem;
+    color: var(--muted);
+  }
+  .extra-reg-note.is-ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border: 1px solid var(--ok-bd);
+  }
+
+  /* Stack & Heap Heatmaps */
+  .mem-section-label {
+    font-size: .69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+    margin: .1rem 0 .35rem;
+  }
+  .stack-grid {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: .32rem;
+    margin-bottom: .7rem;
+  }
+  .heap-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .4rem;
+  }
+  .slot {
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: .36rem .35rem;
+    background: var(--surface-2);
+    text-align: center;
+    transition: background-color .15s ease, border-color .15s ease;
+  }
+  .slot.st-Sec {
+    background: var(--err-bg);
+    border-color: var(--err-bd);
+  }
+  .slot.st-LeakRet,
+  .slot.st-LeakFree {
+    background: var(--err-bg);
+    border: 2px dashed var(--err);
+  }
+  .slot.st-Cleared {
+    background: var(--ok-bg);
+    border-color: var(--ok-bd);
+  }
+  .slot-off {
+    display: block;
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: .68rem;
+    font-weight: 700;
+    color: var(--fg);
+  }
+  .slot-lbl {
+    display: block;
+    font-size: .64rem;
+    color: var(--muted);
+    margin-top: .12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .slot.st-Sec .slot-lbl,
+  .slot.st-LeakRet .slot-lbl,
+  .slot.st-LeakFree .slot-lbl { color: var(--err); font-weight: 600; }
+  .slot.st-Cleared .slot-lbl { color: var(--ok); font-weight: 600; }
+
+  footer {
+    margin-top: 2.2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: .86rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .5rem 1.5rem;
+  }
+
+  /* Responsive breakpoints */
+  @media (max-width: 1220px) {
+    .panes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pane-asm { grid-column: 1 / -1; }
+    .inv-clauses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .telemetry { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 900px) {
+    .workbench { grid-template-columns: 1fr; }
+    .sym-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stack-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .shell { padding: 1rem .85rem 2.5rem; }
+    .sym-list { grid-template-columns: 1fr; }
+    .panes { grid-template-columns: 1fr; }
+    .pane-asm { grid-column: auto; }
+    .inv-clauses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .reg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stack-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .heap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mutant-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <nav class="topnav" aria-label="Site navigation">
+    <a class="brand" href="./index.html">lean-unique</a>
+    <a href="./index.html">Overview</a>
+    <a href="./silo-os.html">silo-os</a>
+    <a href="./secret.html">Secrets (@[secret])</a>
+    <a href="./inspector.html" aria-current="page">Inspector</a>
+    <a href="./roadmap.html">Roadmap</a>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <h1>Unified Lean Developer Workbench Preview</h1>
+      <p class="lede">Interactive preview of the binary secrecy &amp; <code>leancov</code> inspector:
+      step through seven real lifted x86-64 ELF symbols and <code>Vouch.Policy.step</code> across
+      Lean 4 source, <code>stage0</code> vs. <code>stage1</code> C diffs, live register taint,
+      stack/heap wipe heatmaps, and machine-checked UI badge invariants.</p>
+    </div>
+    <div class="hero-meta">
+      <span class="meta-pill">7 verified symbols</span>
+      <span class="meta-pill">Xeon 6526Y dudect (28 binaries)</span>
+      <span class="meta-pill">Keys: &larr;/&rarr; step &middot; Space play &middot; H hazard</span>
+    </div>
+  </header>
+
+  <section id="invariant-bar" class="invariant-bar" aria-live="polite">
+    <div class="inv-top">
+      <div class="inv-title-group">
+        <span id="inv-badge" class="badge-verdict ok">VERIFIED GREEN</span>
+        <span class="inv-theorem">
+          <code>LeanNative.Spec.secret_badge_positive_iff</code>:
+          <code>secrecy == CLEAN &and; negControlsTripped &and; |t| &lt; 4.50 &and; cov == 100% &and; mutants == 0</code>
+        </span>
+      </div>
+      <label id="neg-toggle-wrap" class="neg-toggle">
+        <input id="neg-toggle" type="checkbox">
+        <span>Simulate Disabled Negative Control</span>
+      </label>
+    </div>
+    <div id="inv-clauses" class="inv-clauses"></div>
+  </section>
+
+  <div class="workbench">
+    <aside class="sidebar" aria-label="Symbol triage list">
+      <div class="sidebar-hd">
+        <h2>Triage Symbols</h2>
+        <span id="sym-count">7 of 7</span>
+      </div>
+      <div class="filters" role="tablist" aria-label="Filter symbols">
+        <button class="filter-btn active" data-filter="all" type="button">All (7)</button>
+        <button class="filter-btn" data-filter="leak" type="button">Leaks / Spills (3)</button>
+        <button class="filter-btn" data-filter="clean" type="button">Clean (3)</button>
+        <button class="filter-btn" data-filter="leancov" type="button">leancov (1)</button>
+      </div>
+      <div id="sym-list" class="sym-list"></div>
+    </aside>
+
+    <main class="workspace">
+      <section class="sym-banner">
+        <div class="sym-banner-top">
+          <h2 id="sym-title">SecpCt.Fe.same</h2>
+          <div id="sym-metrics" class="sym-metrics"></div>
+        </div>
+        <p id="sym-desc" class="sym-desc"></p>
+      </section>
+
+      <section class="panes" aria-label="Synchronized code panes">
+        <div class="pane">
+          <div class="pane-hd">
+            <span class="pane-title">1. Lean 4 Source</span>
+            <span id="lean-sub" class="pane-sub"></span>
+          </div>
+          <div id="lean-pane" class="code-scroll"></div>
+          <div id="leancov-box" class="leancov-box" hidden></div>
+        </div>
+
+        <div class="pane">
+          <div class="pane-hd">
+            <span class="pane-title">2. Emitted C (stage0 vs. stage1)</span>
+            <span id="c-sub" class="pane-sub"></span>
+          </div>
+          <div id="c-pane" class="code-scroll"></div>
+        </div>
+
+        <div class="pane pane-asm">
+          <div class="pane-hd">
+            <span class="pane-title">3. Lifted x86-64 Lprog Scrubber</span>
+            <span id="asm-sub" class="pane-sub"></span>
+          </div>
+          <div class="scrubber-bar">
+            <button id="btn-prev" class="btn" type="button">Step Back</button>
+            <button id="btn-next" class="btn" type="button">Step Forward</button>
+            <button id="btn-play" class="btn primary" type="button">Play</button>
+            <button id="btn-hazard" class="btn hazard" type="button">Jump to Hazard</button>
+            <span id="step-counter" class="step-counter">Step 1 / 1</span>
+          </div>
+          <div id="asm-list" class="asm-list" role="listbox" aria-label="Lifted instructions"></div>
+          <div id="step-note" class="step-note"></div>
+        </div>
+      </section>
+
+      <section class="telemetry" aria-label="Live abstract machine state">
+        <div class="tel-card">
+          <div class="tel-hd">
+            <h3>Live Register Taint Grid</h3>
+            <div class="legend">
+              <span class="leg-item"><span class="dot pub"></span>Pub</span>
+              <span class="leg-item"><span class="dot sec"></span>Sec</span>
+              <span class="leg-item"><span class="dot obj"></span>ObjPtr</span>
+              <span class="leg-item"><span class="dot clr"></span>Cleared</span>
+            </div>
+          </div>
+          <div id="reg-grid" class="reg-grid"></div>
+          <div id="extra-reg-note" class="extra-reg-note"></div>
+        </div>
+
+        <div class="tel-card">
+          <div class="tel-hd">
+            <h3>Live %rsp Stack Frame &amp; Heap Payload Heatmap</h3>
+            <div class="legend">
+              <span class="leg-item"><span class="dot sec"></span>Secret Spill / Live</span>
+              <span class="leg-item"><span class="dot clr"></span>Wiped (movq $0 / lean_scrub_stack / xorl)</span>
+            </div>
+          </div>
+          <div class="mem-section-label">Stack Frame (%rsp-8 .. %rsp-72)</div>
+          <div id="stack-grid" class="stack-grid"></div>
+          <div class="mem-section-label">Heap Object Payload (+8 .. +32, four 64-bit limbs)</div>
+          <div id="heap-grid" class="heap-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <span>100% static preview (zero external dependencies). Data from <code>secret-v1</code>,
+      <code>LeanAsm</code> (501/501 jobs, 80 lifted records), <code>tdx2</code> Xeon 6526Y
+      <code>dudect</code>, and <code>Vouch</code> (21,418 fuzz steps).</span>
+    <span><a href="./secret.html">Read the @[secret] write-up</a> &middot;
+      <a href="./roadmap.html">View the 2027 roadmap</a></span>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const REGS = ["%rdi", "%rsi", "%rax", "%rbx", "%rcx", "%rdx", "%xmm0", "ZF/CF"];
+  const STACK_SLOTS = [
+    "rsp-8", "rsp-16", "rsp-24", "rsp-32",
+    "rsp-40", "rsp-48", "rsp-56", "rsp-64", "rsp-72"
+  ];
+  const HEAP_SLOTS = ["+8", "+16", "+24", "+32"];
+
+  function mkRegs(overrides) {
+    const base = {
+      "%rdi": { state: "Pub", val: "unused" },
+      "%rsi": { state: "Pub", val: "unused" },
+      "%rax": { state: "Pub", val: "unused" },
+      "%rbx": { state: "Pub", val: "callee-saved" },
+      "%rcx": { state: "Pub", val: "scratch" },
+      "%rdx": { state: "Pub", val: "scratch" },
+      "%xmm0": { state: "Pub", val: "unused (0 SSE)" },
+      "ZF/CF": { state: "Pub", val: "clean" }
+    };
+    return Object.assign(base, overrides || {});
+  }
+
+  function mkStack(overrides) {
+    const base = {};
+    for (let i = 0; i < STACK_SLOTS.length; i++) {
+      base[STACK_SLOTS[i]] = { state: "Pub", label: "clean" };
+    }
+    return Object.assign(base, overrides || {});
+  }
+
+  function mkHeap(overrides) {
+    const base = {
+      "+8":  { state: "Sec", label: "a0 (.sec)" },
+      "+16": { state: "Sec", label: "a1 (.sec)" },
+      "+24": { state: "Sec", label: "a2 (.sec)" },
+      "+32": { state: "Sec", label: "a3 (.sec)" }
+    };
+    return Object.assign(base, overrides || {});
+  }
+
+  const SYMBOLS = [
+    {
+      id: "fe-same",
+      name: "SecpCt.Fe.same",
+      category: "leak",
+      verdict: "BRANCH LEAK",
+      verdictKind: "err",
+      sidebarSub: "tdx2 dudect |t| = 160.02 · 3 secret cmpq/jne jumps",
+      chips: ["tdx2 |t| = 160.02", "3 secret jne", "limbs +8..+32", "0 spills"],
+      summary: "Short-circuiting equality on a 4-limb field element lowers to three conditional cmpq + jne branches driven by secret ZF flags. Lifted Lprog catches every branch immediately; Intel Xeon Gold 6526Y dudect confirms |t| = 160.02 (threshold 4.50).",
+      invariant: {
+        secrecyVal: "BRANCH LEAK (3 jne)",
+        secrecyPass: false,
+        dudectVal: "|t| = 160.02 (>= 4.50)",
+        dudectPass: false,
+        covVal: "100% (all limbs)",
+        covPass: true,
+        mutants: 0
+      },
+      leanSub: "Naive equality (no @[secret])",
+      leanLines: [
+        { num: 1, text: "-- Negative control: short-circuiting limb equality" },
+        { num: 2, text: "def SecpCt.Fe.same (a b : Fe) : Bool :=" },
+        { num: 3, text: "  a.a0 == b.a0 &&" },
+        { num: 4, text: "  a.a1 == b.a1 &&" },
+        { num: 5, text: "  a.a2 == b.a2 &&" },
+        { num: 6, text: "  a.a3 == b.a3" },
+        { num: 7, text: "" },
+        { num: 8, text: "-- stage1 @[secret] rejects secret branches statically:" },
+        { num: 9, text: "@[secret] def feCtEq (a b : @& Fe) : Bool :=" },
+        { num: 10, text: "  let d := (a.a0 ^^^ b.a0) ||| (a.a1 ^^^ b.a1)" },
+        { num: 11, text: "       ||| (a.a2 ^^^ b.a2) ||| (a.a3 ^^^ b.a3)" },
+        { num: 12, text: "  declassify% \"eq\" (CT.isZero64 d) == 1" }
+      ],
+      cSub: "stage0 short-circuit vs. stage1 CT fold",
+      cLines: [
+        { num: 1, kind: "ctx", text: "uint8_t l_SecpCt_Fe_same(b_lean_obj_arg a, b_lean_obj_arg b) {" },
+        { num: 2, kind: "del", text: "- uint64_t x0 = lean_ctor_get_uint64(a, 0);" },
+        { num: 3, kind: "del", text: "- if (x0 != lean_ctor_get_uint64(b, 0)) return 0; // LEAK 1" },
+        { num: 4, kind: "del", text: "- if (lean_ctor_get_uint64(a, 8)  != lean_ctor_get_uint64(b, 8))  return 0;" },
+        { num: 5, kind: "del", text: "- if (lean_ctor_get_uint64(a, 16) != lean_ctor_get_uint64(b, 16)) return 0;" },
+        { num: 6, kind: "del", text: "- return lean_ctor_get_uint64(a, 24) == lean_ctor_get_uint64(b, 24);" },
+        { num: 7, kind: "add", text: "+ /* stage1 @[secret] compiles feCtEq to XOR/OR + CT.isZero64 */" },
+        { num: 8, kind: "add", text: "+ uint64_t d = (a0^b0)|(a1^b1)|(a2^b2)|(a3^b3);" },
+        { num: 9, kind: "add", text: "+ return lean_ct_is_zero64(d); // 0 secret branches" },
+        { num: 10, kind: "ctx", text: "}" }
+      ],
+      asmSub: "x86-64 ELF · 3 secret branches",
+      hasHazard: true,
+      hazardStep: 2,
+      steps: [
+        {
+          addr: "0x00", insn: "movq    8(%rdi), %rax", tag: "TAINT LOAD", tagKind: "sec",
+          leanLine: 3, cLine: 2,
+          note: "Loads secret limb a.a0 from heap offset +8(%rdi) into %rax. Abstract state marks %rax = Sec.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0 (+8)" } }),
+          extraRegs: "Input pointers %rdi/%rsi are ObjPtr; secret payload begins at +8.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x04", insn: "cmpq    8(%rsi), %rax", tag: "FLAG TAINT", tagKind: "sec",
+          leanLine: 3, cLine: 3,
+          note: "Compares secret a.a0 against secret b.a0. CPU status flags ZF/CF become tainted (.sec).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0 (+8)" }, "ZF/CF": { state: "Sec", val: "a.a0 == b.a0" } }),
+          extraRegs: "ZF now carries 1 bit of secret limb equality.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x08", insn: "jne     .Lfalse", tag: "BRANCH LEAK", tagKind: "err",
+          leanLine: 3, cLine: 3,
+          note: "HAZARD 1/3: Conditional branch on secret ZF! Early exit on limb 0 exposes timing difference measured at |t| = 160.02 on Xeon Gold 6526Y.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0 (+8)" }, "ZF/CF": { state: "Sec", val: "BRANCHED!" } }),
+          extraRegs: "Secrecy audit flags PC 0x08: secret-dependent control transfer (jcc on .sec ZF).",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0a", insn: "movq    16(%rdi), %rax", tag: "TAINT LOAD", tagKind: "sec",
+          leanLine: 4, cLine: 4,
+          note: "Falls through only when limb 0 matched; loads secret limb a.a1 from +16(%rdi).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a1 (+16)" } }),
+          extraRegs: "Control path already depends on a.a0 == b.a0.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0e", insn: "cmpq    16(%rsi), %rax", tag: "FLAG TAINT", tagKind: "sec",
+          leanLine: 4, cLine: 4,
+          note: "Compares secret limb a.a1 with b.a1, tainting ZF/CF again.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a1 (+16)" }, "ZF/CF": { state: "Sec", val: "a.a1 == b.a1" } }),
+          extraRegs: "Second limb comparison taints ZF.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x12", insn: "jne     .Lfalse", tag: "BRANCH LEAK", tagKind: "err",
+          leanLine: 4, cLine: 4,
+          note: "HAZARD 2/3: Second short-circuiting conditional jump on secret ZF (limb +16).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a1 (+16)" }, "ZF/CF": { state: "Sec", val: "BRANCHED!" } }),
+          extraRegs: "Secrecy audit flags PC 0x12: branch leak #2.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x14", insn: "movq    24(%rdi), %rax; cmpq 24(%rsi), %rax", tag: "FLAG TAINT", tagKind: "sec",
+          leanLine: 5, cLine: 5,
+          note: "Loads and compares secret limb a.a2 (+24) against b.a2 (+24), tainting ZF/CF.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a2 (+24)" }, "ZF/CF": { state: "Sec", val: "a.a2 == b.a2" } }),
+          extraRegs: "Third limb comparison taints ZF.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x1c", insn: "jne     .Lfalse", tag: "BRANCH LEAK", tagKind: "err",
+          leanLine: 5, cLine: 5,
+          note: "HAZARD 3/3: Third short-circuiting conditional jump on secret ZF (limb +24).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a2 (+24)" }, "ZF/CF": { state: "Sec", val: "BRANCHED!" } }),
+          extraRegs: "Secrecy audit flags PC 0x1c: branch leak #3.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x1e", insn: "movq 32(%rdi), %rax; cmpq 32(%rsi), %rax; sete %al; retq", tag: "RET LEAK", tagKind: "err",
+          leanLine: 6, cLine: 6,
+          note: "Compares final limb +32 and returns Bool. Verdict: BRANCH LEAK (3 secret jcc; tdx2 dudect |t| = 160.02).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "bool (leaked)" }, "ZF/CF": { state: "Sec", val: "a.a3 == b.a3" } }),
+          extraRegs: "Final audit: 3 secret branches found -> BLOCKED.",
+          stack: mkStack(),
+          heap: mkHeap()
+        }
+      ]
+    },
+
+    {
+      id: "fe-add-base",
+      name: "SecpCt.Fe.add (baseline)",
+      category: "leak",
+      verdict: "STACK SPILL",
+      verdictKind: "err",
+      sidebarSub: "0 secret branches · 2 unwiped %rsp slots (-64, -56)",
+      chips: ["0 secret jcc", "tdx2 |t| = 2.14", "2 unwiped spills", "cold isShared"],
+      summary: "Timing-clean (0 secret branches, dudect |t| = 2.14 < 4.50), proving timing tests alone miss stack residue. Baseline RC lowering emits a cold isShared -> lean_alloc_small_object_core call after loading all 8 limbs, spilling secret limbs to %rsp-64 and %rsp-56 and leaving them .sec at retq.",
+      invariant: {
+        secrecyVal: "STACK SPILL (2 slots)",
+        secrecyPass: false,
+        dudectVal: "|t| = 2.14 (< 4.50)",
+        dudectPass: true,
+        covVal: "100% (branchless)",
+        covPass: true,
+        mutants: 0
+      },
+      leanSub: "Baseline RC-managed Fe (no @*)",
+      leanLines: [
+        { num: 1, text: "-- Baseline: branchless arithmetic, RC-managed Fe" },
+        { num: 2, text: "def SecpCt.Fe.add (a b : Fe) : Fe :=" },
+        { num: 3, text: "  let (s0, c0) := add64c a.a0 b.a0 0" },
+        { num: 4, text: "  let (s1, c1) := add64c a.a1 b.a1 c0" },
+        { num: 5, text: "  let (s2, c2) := add64c a.a2 b.a2 c1" },
+        { num: 6, text: "  let (s3, c3) := add64c a.a3 b.a3 c2" },
+        { num: 7, text: "  -- Compiler tries reset/reuse on b, keeping a cold" },
+        { num: 8, text: "  -- !lean_is_exclusive(b) allocator fallback:" },
+        { num: 9, text: "  reduceP s0 s1 s2 s3 c3" }
+      ],
+      cSub: "stage0 RC reset/reuse spills across cold alloc",
+      cLines: [
+        { num: 1, kind: "ctx", text: "lean_object* l_SecpCt_Fe_add(lean_object* a, lean_object* b) {" },
+        { num: 2, kind: "ctx", text: "  uint64_t a0 = lean_ctor_get_uint64(a, 0), a1 = lean_ctor_get_uint64(a, 8);" },
+        { num: 3, kind: "ctx", text: "  uint64_t a2 = lean_ctor_get_uint64(a, 16), a3 = lean_ctor_get_uint64(a, 24);" },
+        { num: 4, kind: "del", text: "- /* 8 secret limbs live BEFORE allocation check -> register pressure! */" },
+        { num: 5, kind: "del", text: "- lean_object* r;" },
+        { num: 6, kind: "del", text: "- if (lean_is_exclusive(b)) { r = b; } else {" },
+        { num: 7, kind: "del", text: "-   lean_dec_ref(b);" },
+        { num: 8, kind: "del", text: "-   r = lean_alloc_ctor(0, 0, 32); // cold call spills %rsp-64, %rsp-56" },
+        { num: 9, kind: "del", text: "- }" },
+        { num: 10, kind: "ctx", text: "  /* limbs reduced & stored into r, stack frame NEVER scrubbed */" },
+        { num: 11, kind: "ctx", text: "  return r;" },
+        { num: 12, kind: "ctx", text: "}" }
+      ],
+      asmSub: "x86-64 ELF · cold alloc spills 2 slots",
+      hasHazard: true,
+      hazardStep: 9,
+      steps: [
+        {
+          addr: "0x00", insn: "subq    $72, %rsp", tag: "FRAME", tagKind: "muted",
+          leanLine: 2, cLine: 1,
+          note: "Allocates a 72-byte stack frame (%rsp-8 .. %rsp-72) to save values across the cold allocator call.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" } }),
+          extraRegs: "System V x86-64 provides only 6 callee-saved GPRs.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x04", insn: "movq 8(%rdi), %rax; movq 16(%rdi), %rcx", tag: "TAINT LOAD", tagKind: "sec",
+          leanLine: 3, cLine: 2,
+          note: "Loads secret limbs a.a0 and a.a1 into caller-saved %rax and %rcx before any exclusivity check.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0" }, "%rcx": { state: "Sec", val: "a.a1" } }),
+          extraRegs: "Two secret limbs now live in caller-saved registers.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0c", insn: "movq 24(%rdi), %rdx; movq 32(%rdi), %rbx", tag: "TAINT LOAD", tagKind: "sec",
+          leanLine: 5, cLine: 3,
+          note: "Loads a.a2 and a.a3 into %rdx and %rbx. With b.a0..b.a3 also needed, live secrets exceed 6 callee-saved GPRs.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0" }, "%rcx": { state: "Sec", val: "a.a1" }, "%rdx": { state: "Sec", val: "a.a2" }, "%rbx": { state: "Sec", val: "a.a3" } }),
+          extraRegs: "Live register set overflows callee-saved GPRs across the cold call.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x14", insn: "movq    %rcx, -64(%rsp)", tag: "STACK SPILL", tagKind: "err",
+          leanLine: 4, cLine: 4,
+          note: "SPILL 1/2: LLVM spills secret limb a.a1 to stack slot %rsp-64 so it survives the cold allocator call.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0" }, "%rcx": { state: "Sec", val: "a.a1" }, "%rdx": { state: "Sec", val: "a.a2" }, "%rbx": { state: "Sec", val: "a.a3" } }),
+          extraRegs: "Slot %rsp-64 turns .sec (red).",
+          stack: mkStack({ "rsp-64": { state: "Sec", label: "a.a1 (.sec)" } }),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x19", insn: "movq    %rdx, -56(%rsp)", tag: "STACK SPILL", tagKind: "err",
+          leanLine: 5, cLine: 4,
+          note: "SPILL 2/2: LLVM spills secret limb a.a2 to stack slot %rsp-56.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0" }, "%rcx": { state: "Sec", val: "a.a1" }, "%rdx": { state: "Sec", val: "a.a2" }, "%rbx": { state: "Sec", val: "a.a3" } }),
+          extraRegs: "Both %rsp-64 and %rsp-56 now hold secret limbs.",
+          stack: mkStack({ "rsp-64": { state: "Sec", label: "a.a1 (.sec)" }, "rsp-56": { state: "Sec", label: "a.a2 (.sec)" } }),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x1e", insn: "cmpl    $1, (%rsi); jne .Lcold_alloc", tag: "IS_SHARED", tagKind: "accent",
+          leanLine: 8, cLine: 6,
+          note: "Public m_rc exclusivity test on b. Even when always unique at runtime, the cold edge forces spills on the hot path!",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0" }, "%rcx": { state: "Sec", val: "a.a1" }, "%rdx": { state: "Sec", val: "a.a2" }, "%rbx": { state: "Sec", val: "a.a3" }, "ZF/CF": { state: "Pub", val: "m_rc == 1" } }),
+          extraRegs: "Branch depends only on public m_rc -> dudect stays green (|t| = 2.14).",
+          stack: mkStack({ "rsp-64": { state: "Sec", label: "a.a1 (.sec)" }, "rsp-56": { state: "Sec", label: "a.a2 (.sec)" } }),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x24", insn: "callq   lean_alloc_small_object_core", tag: "COLD ALLOC", tagKind: "accent",
+          leanLine: 8, cLine: 8,
+          note: "Cold path allocates a fresh 32-byte ctor while secret limbs sit unencrypted on the caller's stack frame.",
+          regs: mkRegs({ "%rdi": { state: "Pub", val: "size=40" }, "%rsi": { state: "Pub", val: "tag=0" }, "%rax": { state: "ObjPtr", val: "Fe* r (new)" }, "%rbx": { state: "Sec", val: "a.a3" } }),
+          extraRegs: "Caller-saved GPRs clobbered by call; %rsp-64 and %rsp-56 preserve spilled secrets.",
+          stack: mkStack({ "rsp-64": { state: "Sec", label: "a.a1 (.sec)" }, "rsp-56": { state: "Sec", label: "a.a2 (.sec)" } }),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x29", insn: "movq -64(%rsp), %rcx; movq -56(%rsp), %rdx", tag: "RELOAD", tagKind: "sec",
+          leanLine: 5, cLine: 10,
+          note: "Reloads spilled limbs a.a1 and a.a2 back from %rsp-64 and %rsp-56 without clearing either stack slot.",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "Fe* r" }, "%rcx": { state: "Sec", val: "a.a1 (reloaded)" }, "%rdx": { state: "Sec", val: "a.a2 (reloaded)" }, "%rbx": { state: "Sec", val: "a.a3" } }),
+          extraRegs: "Reading a spill slot leaves the secret bytes intact in RAM.",
+          stack: mkStack({ "rsp-64": { state: "Sec", label: "a.a1 (.sec)" }, "rsp-56": { state: "Sec", label: "a.a2 (.sec)" } }),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x33", insn: "addq/adcq ...; movq %r*, 8..32(%rax)", tag: "CT STORE", tagKind: "sec",
+          leanLine: 9, cLine: 10,
+          note: "Computes branchless 256-bit mod-p sum and writes output limbs to +8..+32(%rax).",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "Fe* r (out)" }, "%rcx": { state: "Sec", val: "sum1" }, "%rdx": { state: "Sec", val: "sum2" }, "%rbx": { state: "Sec", val: "sum3" } }),
+          extraRegs: "Arithmetic is constant-time, yet stack slots and caller-saved regs remain dirty.",
+          stack: mkStack({ "rsp-64": { state: "Sec", label: "a.a1 (.sec)" }, "rsp-56": { state: "Sec", label: "a.a2 (.sec)" } }),
+          heap: mkHeap({ "+8": { state: "Sec", label: "r0 (.sec)" }, "+16": { state: "Sec", label: "r1 (.sec)" }, "+24": { state: "Sec", label: "r2 (.sec)" }, "+32": { state: "Sec", label: "r3 (.sec)" } })
+        },
+        {
+          addr: "0x8e", insn: "addq    $72, %rsp; retq", tag: "RESIDUE LEAK", tagKind: "err",
+          leanLine: 9, cLine: 11,
+          note: "HAZARD AT RETQ: Frame popped with %rsp-64 and %rsp-56 STILL .sec! No lean_scrub_stack and no caller-saved register zeroing emitted.",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "Fe* r" }, "%rcx": { state: "Sec", val: "residue!" }, "%rdx": { state: "Sec", val: "residue!" }, "%rbx": { state: "Pub", val: "restored" } }),
+          extraRegs: "Secrecy audit FAILS: 2 stack slots (%rsp-64, %rsp-56) left .sec at retq.",
+          stack: mkStack({ "rsp-64": { state: "LeakRet", label: "LEAK @ retq" }, "rsp-56": { state: "LeakRet", label: "LEAK @ retq" } }),
+          heap: mkHeap({ "+8": { state: "Sec", label: "r0 (live)" }, "+16": { state: "Sec", label: "r1 (live)" }, "+24": { state: "Sec", label: "r2 (live)" }, "+32": { state: "Sec", label: "r3 (live)" } })
+        }
+      ]
+    },
+
+    {
+      id: "wipe-dse",
+      name: "HardenedFeWipeDse",
+      category: "leak",
+      verdict: "WIPE DSE'd",
+      verdictKind: "err",
+      sidebarSub: "49 -> 13 ELF bytes · 0 surviving zero stores at -O3",
+      chips: ["49 -> 13 ELF B", "0 zero stores", "Clang -O3 DSE", "4 limbs leaked"],
+      summary: "Naive C memset((char*)x + 8, 0, 32) immediately before ISO C free(x) is proven dead by Clang -O3 Dead Store Elimination. The compiled ELF function shrinks from 49 bytes to 13 bytes with zero surviving stores, leaving all 4 secret limbs intact in freed heap memory.",
+      invariant: {
+        secrecyVal: "WIPE DSE'd (0 stores)",
+        secrecyPass: false,
+        dudectVal: "N/A (wipe audit)",
+        dudectPass: true,
+        covVal: "100% (1 path)",
+        covPass: true,
+        mutants: 0
+      },
+      leanSub: "Naive wipe vs. barriered wipe",
+      leanLines: [
+        { num: 1, text: "-- Negative control: naive C extern wipe before free" },
+        { num: 2, text: "@[extern \"hardened_fe_wipe_dse\"]" },
+        { num: 3, text: "opaque hardenedFeWipeDse (x : @* Fe) : Unit" },
+        { num: 4, text: "" },
+        { num: 5, text: "-- Why binary lifting matters:" },
+        { num: 6, text: "-- Source code looks scrubbed, but Clang -O3 deletes" },
+        { num: 7, text: "-- every zeroing store before ISO C free(x)." },
+        { num: 8, text: "-- ELF function shrinks: 49 bytes -> 13 bytes." }
+      ],
+      cSub: "Clang -O3 DSE deletes plain memset before free",
+      cLines: [
+        { num: 1, kind: "ctx", text: "void hardened_fe_wipe_dse(lean_object *x) {" },
+        { num: 2, kind: "del", text: "- /* Plain memset before free: DEAD under ISO C abstract machine! */" },
+        { num: 3, kind: "del", text: "- memset((uint8_t *)x + 8, 0, 32); // DELETED by Clang -O3 DSE" },
+        { num: 4, kind: "add", text: "+ /* stage1 lean_wipe_free_ctor adds explicit barrier: */" },
+        { num: 5, kind: "add", text: "+ memset((uint8_t *)x + 8, 0, 32);" },
+        { num: 6, kind: "add", text: "+ __asm__ volatile(\"\" : : \"r\"(x) : \"memory\"); // #APP barrier" },
+        { num: 7, kind: "ctx", text: "  free(x);" },
+        { num: 8, kind: "ctx", text: "}" }
+      ],
+      asmSub: "x86-64 ELF · 49 -> 13 bytes (0 stores)",
+      hasHazard: true,
+      hazardStep: 5,
+      steps: [
+        {
+          addr: "0x00", insn: "endbr64", tag: "ENTRY", tagKind: "muted",
+          leanLine: 3, cLine: 1,
+          note: "Enters hardened_fe_wipe_dse with %rdi pointing to owned secret Fe whose heap limbs +8..+32 are all .sec.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" } }),
+          extraRegs: "Total ELF body size is only 13 bytes (was 49 bytes before -O3 DSE).",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "----", insn: "[DSE DELETED] movq $0, 8(%rdi)", tag: "DSE ELIDED", tagKind: "err",
+          leanLine: 7, cLine: 3,
+          note: "Clang -O3 proves the zero store to limb a0 (+8) is never read before free(x) and deletes the instruction completely.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" } }),
+          extraRegs: "Heap slot +8 remains .sec!",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "LeakFree", label: "DSE'd (+8)" } })
+        },
+        {
+          addr: "----", insn: "[DSE DELETED] movq $0, 16(%rdi)", tag: "DSE ELIDED", tagKind: "err",
+          leanLine: 7, cLine: 3,
+          note: "Zero store to limb a1 (+16) deleted by DSE. Heap +16 remains .sec.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" } }),
+          extraRegs: "Heap slots +8, +16 remain .sec!",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "LeakFree", label: "DSE'd (+8)" }, "+16": { state: "LeakFree", label: "DSE'd (+16)" } })
+        },
+        {
+          addr: "----", insn: "[DSE DELETED] movq $0, 24(%rdi)", tag: "DSE ELIDED", tagKind: "err",
+          leanLine: 7, cLine: 3,
+          note: "Zero store to limb a2 (+24) deleted by DSE. Heap +24 remains .sec.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" } }),
+          extraRegs: "Heap slots +8, +16, +24 remain .sec!",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "LeakFree", label: "DSE'd (+8)" }, "+16": { state: "LeakFree", label: "DSE'd (+16)" }, "+24": { state: "LeakFree", label: "DSE'd (+24)" } })
+        },
+        {
+          addr: "----", insn: "[DSE DELETED] movq $0, 32(%rdi)", tag: "DSE ELIDED", tagKind: "err",
+          leanLine: 7, cLine: 3,
+          note: "Zero store to limb a3 (+32) deleted by DSE. All 4 stores vanished before code emission.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" } }),
+          extraRegs: "0 of 4 zeroing stores survive in the linked ELF binary.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "LeakFree", label: "DSE'd (+8)" }, "+16": { state: "LeakFree", label: "DSE'd (+16)" }, "+24": { state: "LeakFree", label: "DSE'd (+24)" }, "+32": { state: "LeakFree", label: "DSE'd (+32)" } })
+        },
+        {
+          addr: "0x04", insn: "jmp     free@PLT", tag: "WIPE DSE'd", tagKind: "err",
+          leanLine: 8, cLine: 7,
+          note: "HAZARD: Tail-jumps directly to free@PLT with 0 zero stores executed (49 -> 13 bytes). All 32 bytes of secret key material survive on the free list.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x (unwiped!)" } }),
+          extraRegs: "Post-link binary audit catches the vanished wipe: 0 surviving zero stores.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "LeakFree", label: "UNWIPED @ free" }, "+16": { state: "LeakFree", label: "UNWIPED @ free" }, "+24": { state: "LeakFree", label: "UNWIPED @ free" }, "+32": { state: "LeakFree", label: "UNWIPED @ free" } })
+        }
+      ]
+    },
+
+    {
+      id: "stage1-add-inplace",
+      name: "stage1 @[secret] l_feAddInPlace",
+      category: "clean",
+      verdict: "CLEAN",
+      verdictKind: "ok",
+      sidebarSub: "126 insns · 0 SSE · 0 isShared · 0 lock · 0 spills · 8 cleared GPRs",
+      chips: ["126 insns", "0 SSE", "0 isShared / lock", "0 spills", "8 cleared GPRs"],
+      summary: "Compiled by stage1 secret-v1 with @& Fe -> @* Fe -> @* Fe. Static @* uniqueness eliminates isShared, atomic lock decrements, and the cold allocator call (0 spills vs. 2 in baseline). LEAN_SECRET_FN_ATTR disables SSE and clears all 8 caller-saved GPRs (%rcx..%r11) before retq.",
+      invariant: {
+        secrecyVal: "CLEAN (0 leaks/spills)",
+        secrecyPass: true,
+        dudectVal: "|t| = 1.82 (< 4.50)",
+        dudectPass: true,
+        covVal: "100% (1 path)",
+        covPass: true,
+        mutants: 0
+      },
+      leanSub: "stage1 @[secret] with @& borrow + @* owner",
+      leanLines: [
+        { num: 1, text: "@[secret]" },
+        { num: 2, text: "def feAddInPlace (a : @& Fe) (b : @* Fe) : @* Fe :=" },
+        { num: 3, text: "  let (s0, c0) := CT.add64c a.a0 b.a0 0" },
+        { num: 4, text: "  let (s1, c1) := CT.add64c a.a1 b.a1 c0" },
+        { num: 5, text: "  let (s2, c2) := CT.add64c a.a2 b.a2 c1" },
+        { num: 6, text: "  let (s3, c3) := CT.add64c a.a3 b.a3 c2" },
+        { num: 7, text: "  -- @* proves m_rc == 1: reuses b in place," },
+        { num: 8, text: "  -- 0 isShared branches, 0 allocator calls, 0 spills" },
+        { num: 9, text: "  reducePInPlace b s0 s1 s2 s3 c3" }
+      ],
+      cSub: "stage1 elides isShared + adds LEAN_SECRET_FN_ATTR",
+      cLines: [
+        { num: 1, kind: "add", text: "+ LEAN_SECRET_FN_ATTR /* no-sse,no-mmx; zero_call_used_regs(\"used\") */" },
+        { num: 2, kind: "ctx", text: "lean_object* l_feAddInPlace(b_lean_obj_arg a, lean_object* b) {" },
+        { num: 3, kind: "del", text: "- if (!lean_is_exclusive(b)) { lean_dec_ref(b); b = lean_alloc_ctor(0,0,32); }" },
+        { num: 4, kind: "add", text: "+ /* @* proved m_rc == 1: isShared + cold alloc elided completely */" },
+        { num: 5, kind: "ctx", text: "  uint64_t r0, r1, r2, r3; /* branchless 256-bit mod-p add */" },
+        { num: 6, kind: "add", text: "+ lean_ctor_set_uint64(b, 0,  r0);" },
+        { num: 7, kind: "add", text: "+ lean_ctor_set_uint64(b, 8,  r1);" },
+        { num: 8, kind: "add", text: "+ lean_ctor_set_uint64(b, 16, r2);" },
+        { num: 9, kind: "add", text: "+ lean_ctor_set_uint64(b, 24, r3);" },
+        { num: 10, kind: "ctx", text: "  return b;" },
+        { num: 11, kind: "ctx", text: "}" }
+      ],
+      asmSub: "x86-64 ELF (-O3) · 126 insns · CLEAN",
+      hasHazard: false,
+      hazardStep: 7,
+      steps: [
+        {
+          addr: "0x00", insn: "movq    8(%rdi), %rax", tag: "NO FRAME", tagKind: "ok",
+          leanLine: 3, cLine: 1,
+          note: "Zero stack allocation needed! No cold allocator call means all 126 instructions stay purely in scalar GPRs.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a (@&)" }, "%rsi": { state: "ObjPtr", val: "Fe* b (@*)" }, "%rax": { state: "Sec", val: "a.a0" } }),
+          extraRegs: "0 stack bytes allocated; 0 SSE instructions emitted.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x04", insn: "addq    8(%rsi), %rax; setc %cl", tag: "IN-PLACE", tagKind: "ok",
+          leanLine: 3, cLine: 4,
+          note: "Adds b.a0 directly without checking lean_is_exclusive(b): @* uniqueness guarantees m_rc == 1.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "s0" }, "%rcx": { state: "Sec", val: "c0" }, "ZF/CF": { state: "Sec", val: "carry (no jcc)" } }),
+          extraRegs: "0 isShared checks, 0 lock-prefixed atomic decrements.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0b", insn: "movq 16(%rdi), %rdx; adcq 16(%rsi), %rdx", tag: "CT ADD", tagKind: "accent",
+          leanLine: 4, cLine: 5,
+          note: "Limb 1 addition with carry purely in scalar registers (%rdx). %xmm0 stays untouched.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "s0" }, "%rcx": { state: "Sec", val: "c0" }, "%rdx": { state: "Sec", val: "s1" }, "ZF/CF": { state: "Sec", val: "carry (no jcc)" } }),
+          extraRegs: "0 stack spills across the entire 4-limb add + reduce.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x18", insn: "movq 24(%rdi), %r8; adcq 24(%rsi), %r8", tag: "CT ADD", tagKind: "accent",
+          leanLine: 5, cLine: 5,
+          note: "Limb 2 addition into %r8. All caller-saved registers %r8..%r11 are free because no call exists.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "s0" }, "%rcx": { state: "Sec", val: "c0" }, "%rdx": { state: "Sec", val: "s1" }, "ZF/CF": { state: "Sec", val: "carry (no jcc)" } }),
+          extraRegs: "%r8 holds s2; %r9..%r11 available with zero spills.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x36", insn: "subq/sbbq + cmov/mask reduce mod p", tag: "CT REDUCE", tagKind: "accent",
+          leanLine: 9, cLine: 5,
+          note: "Constant-time conditional subtraction of secp256k1 prime p using bitmasks (0 conditional jumps).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "r0" }, "%rcx": { state: "Sec", val: "mask" }, "%rdx": { state: "Sec", val: "r1" }, "ZF/CF": { state: "Sec", val: "mask carry" } }),
+          extraRegs: "0 branches across all 126 instructions.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x154", insn: "movq %rax, 8(%rsi); movq %rdx, 16(%rsi); movq %r8, 24(%rsi); movq %r9, 32(%rsi)", tag: "STORE INPLACE", tagKind: "ok",
+          leanLine: 9, cLine: 6,
+          note: "Writes reduced limbs r0..r3 directly back into owned object b (+8..+32).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b (updated)" }, "%rax": { state: "Sec", val: "r0" }, "%rcx": { state: "Sec", val: "mask" }, "%rdx": { state: "Sec", val: "r1" } }),
+          extraRegs: "Zero heap allocations performed.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "r0 (in-place)" }, "+16": { state: "Sec", label: "r1 (in-place)" }, "+24": { state: "Sec", label: "r2 (in-place)" }, "+32": { state: "Sec", label: "r3 (in-place)" } })
+        },
+        {
+          addr: "0x168", insn: "movq    %rsi, %rax", tag: "RET PTR", tagKind: "accent",
+          leanLine: 9, cLine: 10,
+          note: "Moves owned return pointer Fe* b into %rax right before epilogue register clearing.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "ObjPtr", val: "Fe* b (ret)" }, "%rcx": { state: "Sec", val: "mask" }, "%rdx": { state: "Sec", val: "r1" } }),
+          extraRegs: "Preparing for zero_call_used_regs(\"used\") sweep.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "r0 (live out)" }, "+16": { state: "Sec", label: "r1 (live out)" }, "+24": { state: "Sec", label: "r2 (live out)" }, "+32": { state: "Sec", label: "r3 (live out)" } })
+        },
+        {
+          addr: "0x16b", insn: "xorl %ecx,%ecx; xorl %edx,%edx; xorl %esi,%esi; xorl %edi,%edi; xorl %r8d..%r11d", tag: "EPILOGUE WIPE", tagKind: "ok",
+          leanLine: 9, cLine: 1,
+          note: "PROOF POINT: zero_call_used_regs(\"used\") emits 8 explicit xorl instructions clearing %rcx, %rdx, %rsi, %rdi, %r8, %r9, %r10, %r11 (and clearing flags).",
+          regs: mkRegs({ "%rdi": { state: "Cleared", val: "0x0 (xorl)" }, "%rsi": { state: "Cleared", val: "0x0 (xorl)" }, "%rax": { state: "ObjPtr", val: "Fe* b (ret)" }, "%rcx": { state: "Cleared", val: "0x0 (xorl)" }, "%rdx": { state: "Cleared", val: "0x0 (xorl)" }, "ZF/CF": { state: "Cleared", val: "ZF=1 CF=0" } }),
+          extraRegs: "8/8 caller-saved GPRs cleared: %rcx, %rdx, %rsi, %rdi, %r8, %r9, %r10, %r11.",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "r0 (returned)" }, "+16": { state: "Sec", label: "r1 (returned)" }, "+24": { state: "Sec", label: "r2 (returned)" }, "+32": { state: "Sec", label: "r3 (returned)" } })
+        },
+        {
+          addr: "0x181", insn: "retq", tag: "CLEAN", tagKind: "ok",
+          leanLine: 9, cLine: 10,
+          note: "VERIFIED CLEAN: 126 insns, 0 SSE, 0 isShared, 0 lock, 0 stack spills, 8 epilogue cleared GPRs, tdx2 dudect |t| = 1.82.",
+          regs: mkRegs({ "%rdi": { state: "Cleared", val: "0x0" }, "%rsi": { state: "Cleared", val: "0x0" }, "%rax": { state: "ObjPtr", val: "Fe* b (ret)" }, "%rcx": { state: "Cleared", val: "0x0" }, "%rdx": { state: "Cleared", val: "0x0" }, "ZF/CF": { state: "Cleared", val: "clean" } }),
+          extraRegs: "All registers & stack slots verified clean at retq.",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "r0 (returned)" }, "+16": { state: "Sec", label: "r1 (returned)" }, "+24": { state: "Sec", label: "r2 (returned)" }, "+32": { state: "Sec", label: "r3 (returned)" } })
+        }
+      ]
+    },
+
+    {
+      id: "stage1-choose",
+      name: "stage1 @[secret] l_feChoose",
+      category: "clean",
+      verdict: "CLEAN",
+      verdictKind: "ok",
+      sidebarSub: "51 insns · was INCOMPLETE(SSE) + 3 spills · now 0 SSE / 0 spills",
+      chips: ["51 insns", "0 SSE (was XMM)", "0 spills (was 3)", "alloc hoisted"],
+      summary: "Constant-time limb selector (UInt64 -> @& Fe -> @& Fe -> @* Fe). At -O3 without LEAN_SECRET_FN_ATTR, Clang auto-vectorized into XMM ops (INCOMPLETE(SSE)) and spilled 3 words across lean_alloc_ctor. Stage1 hoists allocation before limb loads and adds no-sse,no-mmx: 51 scalar insns, 0 SSE, 0 spills.",
+      invariant: {
+        secrecyVal: "CLEAN (0 SSE / 0 spills)",
+        secrecyPass: true,
+        dudectVal: "|t| = 2.41 (< 4.50)",
+        dudectPass: true,
+        covVal: "100% (1 path)",
+        covPass: true,
+        mutants: 0
+      },
+      leanSub: "stage1 @[secret] scalar select with hoisted alloc",
+      leanLines: [
+        { num: 1, text: "@[secret]" },
+        { num: 2, text: "def feChoose (mask : UInt64) (a b : @& Fe) : @* Fe :=" },
+        { num: 3, text: "  let m := CT.barrier64 mask" },
+        { num: 4, text: "  { a0 := CT.select64 m a.a0 b.a0," },
+        { num: 5, text: "    a1 := CT.select64 m a.a1 b.a1," },
+        { num: 6, text: "    a2 := CT.select64 m a.a2 b.a2," },
+        { num: 7, text: "    a3 := CT.select64 m a.a3 b.a3 }" }
+      ],
+      cSub: "stage1 hoists lean_alloc_ctor + disables SSE",
+      cLines: [
+        { num: 1, kind: "add", text: "+ LEAN_SECRET_FN_ATTR /* target(\"no-sse,no-mmx\"), zero_call_used_regs(\"used\") */" },
+        { num: 2, kind: "ctx", text: "lean_object* l_feChoose(uint64_t mask, b_lean_obj_arg a, b_lean_obj_arg b) {" },
+        { num: 3, kind: "del", text: "- /* stage0 loaded a0..b3 first, auto-vectorized to %xmm0 + 3 spills */" },
+        { num: 4, kind: "add", text: "+ /* stage1 hoists fresh ctor allocation BEFORE any secret limb load! */" },
+        { num: 5, kind: "add", text: "+ lean_object* r = lean_alloc_ctor(0, 0, 32);" },
+        { num: 6, kind: "ctx", text: "  uint64_t m = lean_ct_barrier64(mask);" },
+        { num: 7, kind: "ctx", text: "  lean_ctor_set_uint64(r, 0,  ct_select64(m, a->a0, b->a0));" },
+        { num: 8, kind: "ctx", text: "  lean_ctor_set_uint64(r, 8,  ct_select64(m, a->a1, b->a1));" },
+        { num: 9, kind: "ctx", text: "  lean_ctor_set_uint64(r, 16, ct_select64(m, a->a2, b->a2));" },
+        { num: 10, kind: "ctx", text: "  lean_ctor_set_uint64(r, 24, ct_select64(m, a->a3, b->a3));" },
+        { num: 11, kind: "ctx", text: "  return r;" },
+        { num: 12, kind: "ctx", text: "}" }
+      ],
+      asmSub: "x86-64 ELF (-O3) · 51 insns · 0 SSE · CLEAN",
+      hasHazard: false,
+      hazardStep: 1,
+      steps: [
+        {
+          addr: "0x00", insn: "pushq %r14; pushq %r13; pushq %rbx", tag: "PROLOGUE", tagKind: "muted",
+          leanLine: 2, cLine: 1,
+          note: "Saves only pointers & mask in callee-saved regs BEFORE touching any secret limb from a or b.",
+          regs: mkRegs({ "%rdi": { state: "Sec", val: "mask" }, "%rsi": { state: "ObjPtr", val: "Fe* a" }, "%rdx": { state: "ObjPtr", val: "Fe* b" } }),
+          extraRegs: "no-sse,no-mmx prevents Clang from emitting pxor/pand/movdqu on %xmm0.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0b", insn: "callq   lean_alloc_small_object_core", tag: "HOIST ALLOC", tagKind: "ok",
+          leanLine: 4, cLine: 5,
+          note: "PROOF POINT: Fresh Fe output allocated BEFORE reading a.a0..b.a3! Eliminates all 3 stack spills present at stage0 -O3.",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "Fe* r (fresh)" }, "%rbx": { state: "Sec", val: "mask" } }),
+          extraRegs: "0 secret limbs exist in registers or on stack during allocator call.",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Pub", label: "uninit" }, "+16": { state: "Pub", label: "uninit" }, "+24": { state: "Pub", label: "uninit" }, "+32": { state: "Pub", label: "uninit" } })
+        },
+        {
+          addr: "0x15", insn: "movq 8(%r14), %rcx; xorq 8(%r13), %rcx; andq %rbx, %rcx; xorq 8(%r13), %rcx", tag: "SCALAR CT", tagKind: "accent",
+          leanLine: 4, cLine: 7,
+          note: "Scalar branchless select for limb 0 directly into %rcx. Zero vectorization (%xmm0 completely unused).",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "Fe* r" }, "%rbx": { state: "Sec", val: "mask" }, "%rcx": { state: "Sec", val: "sel(a0,b0)" }, "%xmm0": { state: "Pub", val: "unused (0 SSE)" } }),
+          extraRegs: "Previously INCOMPLETE(SSE) due to auto-vectorized pxor/pand %xmm0.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Pub", label: "uninit" }, "+16": { state: "Pub", label: "uninit" }, "+24": { state: "Pub", label: "uninit" }, "+32": { state: "Pub", label: "uninit" } })
+        },
+        {
+          addr: "0x27", insn: "movq    %rcx, 8(%rax)", tag: "STORE +8", tagKind: "ok",
+          leanLine: 4, cLine: 7,
+          note: "Stores selected limb 0 into fresh output Fe at +8(%rax).",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "Fe* r" }, "%rbx": { state: "Sec", val: "mask" }, "%rcx": { state: "Sec", val: "sel(a0,b0)" } }),
+          extraRegs: "0 spills across limb 0.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "sel0" }, "+16": { state: "Pub", label: "uninit" }, "+24": { state: "Pub", label: "uninit" }, "+32": { state: "Pub", label: "uninit" } })
+        },
+        {
+          addr: "0x2b", insn: "select limbs +16, +24, +32 -> 16..32(%rax)", tag: "SCALAR CT", tagKind: "accent",
+          leanLine: 6, cLine: 9,
+          note: "Completes scalar branchless select for limbs 1, 2, 3 and stores into +16, +24, +32(%rax) with 0 branches and 0 SSE.",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "Fe* r" }, "%rbx": { state: "Sec", val: "mask" }, "%rcx": { state: "Sec", val: "sel(a3,b3)" } }),
+          extraRegs: "Total function size: 51 scalar integer instructions.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "sel0" }, "+16": { state: "Sec", label: "sel1" }, "+24": { state: "Sec", label: "sel2" }, "+32": { state: "Sec", label: "sel3" } })
+        },
+        {
+          addr: "0x7c", insn: "xorl %ecx,%ecx; xorl %edx,%edx; xorl %esi,%esi; xorl %edi,%edi", tag: "EPILOGUE WIPE", tagKind: "ok",
+          leanLine: 7, cLine: 1,
+          note: "zero_call_used_regs(\"used\") wipes all touched caller-saved GPRs before returning.",
+          regs: mkRegs({ "%rdi": { state: "Cleared", val: "0x0" }, "%rsi": { state: "Cleared", val: "0x0" }, "%rax": { state: "ObjPtr", val: "Fe* r (ret)" }, "%rcx": { state: "Cleared", val: "0x0" }, "%rdx": { state: "Cleared", val: "0x0" }, "ZF/CF": { state: "Cleared", val: "clean" } }),
+          extraRegs: "0 SSE, 0 spills (was 3), caller-saved regs cleared.",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "sel0 (out)" }, "+16": { state: "Sec", label: "sel1 (out)" }, "+24": { state: "Sec", label: "sel2 (out)" }, "+32": { state: "Sec", label: "sel3 (out)" } })
+        },
+        {
+          addr: "0x88", insn: "popq %rbx; popq %r13; popq %r14; retq", tag: "CLEAN", tagKind: "ok",
+          leanLine: 7, cLine: 11,
+          note: "VERIFIED CLEAN: 51 insns, 0 SSE (was INCOMPLETE(SSE)), 0 stack spills (was 3), tdx2 dudect |t| = 2.41.",
+          regs: mkRegs({ "%rdi": { state: "Cleared", val: "0x0" }, "%rsi": { state: "Cleared", val: "0x0" }, "%rax": { state: "ObjPtr", val: "Fe* r (ret)" }, "%rcx": { state: "Cleared", val: "0x0" }, "%rdx": { state: "Cleared", val: "0x0" }, "ZF/CF": { state: "Cleared", val: "clean" } }),
+          extraRegs: "Audit status: CLEAN.",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Sec", label: "sel0 (out)" }, "+16": { state: "Sec", label: "sel1 (out)" }, "+24": { state: "Sec", label: "sel2 (out)" }, "+32": { state: "Sec", label: "sel3 (out)" } })
+        }
+      ]
+    },
+
+    {
+      id: "stage1-consume-wipe",
+      name: "stage1 @[secret] l_feConsumeWipe",
+      category: "clean",
+      verdict: "CLEAN",
+      verdictKind: "ok",
+      sidebarSub: "15 insns · 4x8B movq $0 + #APP barrier + xorl %edi,%edi",
+      chips: ["15 insns", "4x8B movq $0", "#APP barrier", "0 refcount check"],
+      summary: "Consumes an owned @* Fe at scope exit. Because m_rc == 1 is statically guaranteed by @*, stage1 emits unconditional lean_wipe_free_ctor(x, 0, 32): all four movq $0, 8..32(%rdi) stores survive Clang -O3 DSE via the #APP memory barrier, followed by direct mi_free@PLT and xorl %edi, %edi.",
+      invariant: {
+        secrecyVal: "CLEAN (4/4 wiped)",
+        secrecyPass: true,
+        dudectVal: "|t| = 1.39 (< 4.50)",
+        dudectPass: true,
+        covVal: "100% (1 path)",
+        covPass: true,
+        mutants: 0
+      },
+      leanSub: "Owned @* Fe consumed & unconditionally wiped",
+      leanLines: [
+        { num: 1, text: "@[secret]" },
+        { num: 2, text: "def feConsumeWipe (x : @* Fe) : UInt64 :=" },
+        { num: 3, text: "  let s := x.a0 + x.a1 + x.a2 + x.a3" },
+        { num: 4, text: "  -- @* x goes out of scope: m_rc == 1 proved" },
+        { num: 5, text: "  -- compiler lowers drop to lean_wipe_free_ctor" },
+        { num: 6, text: "  declassify% \"sum\" s" }
+      ],
+      cSub: "stage0 lean_dec_ref vs. stage1 lean_wipe_free_ctor",
+      cLines: [
+        { num: 1, kind: "add", text: "+ LEAN_SECRET_FN_ATTR /* no-sse,no-mmx; zero_call_used_regs(\"used\") */" },
+        { num: 2, kind: "ctx", text: "uint64_t l_feConsumeWipe(lean_object* x) {" },
+        { num: 3, kind: "ctx", text: "  uint64_t s = lean_ctor_get_uint64(x, 0) + lean_ctor_get_uint64(x, 8)" },
+        { num: 4, kind: "ctx", text: "             + lean_ctor_get_uint64(x, 16) + lean_ctor_get_uint64(x, 24);" },
+        { num: 5, kind: "del", text: "- lean_dec_ref(x); // decrements only, NEVER wipes, skips free if m_rc>1" },
+        { num: 6, kind: "add", text: "+ lean_wipe_free_ctor(x, 0, 32); // 4x movq $0 + #APP barrier + mi_free" },
+        { num: 7, kind: "ctx", text: "  return s;" },
+        { num: 8, kind: "ctx", text: "}" }
+      ],
+      asmSub: "Exact 15-insn Clang 23 -O3 x86-64 output",
+      hasHazard: false,
+      hazardStep: 8,
+      steps: [
+        {
+          addr: "0x00", insn: "pushq   %rbx; leaq 8(%rdi), %rax", tag: "ENTRY", tagKind: "muted",
+          leanLine: 2, cLine: 2,
+          note: "Saves %rbx and computes payload base +8(%rdi). All four 64-bit limbs on heap start .sec (red).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x (@*)" }, "%rax": { state: "ObjPtr", val: "&x->a0 (+8)" } }),
+          extraRegs: "Watch the 4 heap slots (+8..+32) turn green one by one as each limb is wiped.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x05", insn: "movq    16(%rdi), %rbx", tag: "LOAD +16", tagKind: "sec",
+          leanLine: 3, cLine: 3,
+          note: "Reads x.a1 (+16) into %rbx right before zeroing its heap slot.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" }, "%rax": { state: "ObjPtr", val: "&x->a0" }, "%rbx": { state: "Sec", val: "a1" } }),
+          extraRegs: "Clang interleaves each limb read with its immediate 8-byte zero store.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x09", insn: "movq    $0, 16(%rdi)", tag: "ZERO 1/4", tagKind: "ok",
+          leanLine: 5, cLine: 6,
+          note: "ZERO STORE 1/4: Overwrites heap limb +16 with 0x0. Heap +16 turns GREEN (Cleared)!",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" }, "%rax": { state: "ObjPtr", val: "&x->a0" }, "%rbx": { state: "Sec", val: "a1" } }),
+          extraRegs: "1 of 4 secret limbs wiped in place.",
+          stack: mkStack(),
+          heap: mkHeap({ "+16": { state: "Cleared", label: "0x0 (wiped)" } })
+        },
+        {
+          addr: "0x11", insn: "addq    8(%rdi), %rbx; movq $0, 8(%rdi)", tag: "ZERO 2/4", tagKind: "ok",
+          leanLine: 3, cLine: 6,
+          note: "ZERO STORE 2/4: Folds x.a0 (+8) and immediately zeroes +8(%rdi). Heap +8 turns GREEN!",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" }, "%rax": { state: "ObjPtr", val: "&x->a0" }, "%rbx": { state: "Sec", val: "a1+a0" } }),
+          extraRegs: "2 of 4 secret limbs wiped in place.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Cleared", label: "0x0 (wiped)" }, "+16": { state: "Cleared", label: "0x0 (wiped)" } })
+        },
+        {
+          addr: "0x1d", insn: "addq    24(%rdi), %rbx; movq $0, 24(%rdi)", tag: "ZERO 3/4", tagKind: "ok",
+          leanLine: 3, cLine: 6,
+          note: "ZERO STORE 3/4: Folds x.a2 (+24) and zeroes +24(%rdi). Heap +24 turns GREEN!",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" }, "%rax": { state: "ObjPtr", val: "&x->a0" }, "%rbx": { state: "Sec", val: "a1+a0+a2" } }),
+          extraRegs: "3 of 4 secret limbs wiped in place.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Cleared", label: "0x0 (wiped)" }, "+16": { state: "Cleared", label: "0x0 (wiped)" }, "+24": { state: "Cleared", label: "0x0 (wiped)" } })
+        },
+        {
+          addr: "0x29", insn: "addq    32(%rdi), %rbx; movq $0, 32(%rdi)", tag: "ZERO 4/4", tagKind: "ok",
+          leanLine: 3, cLine: 6,
+          note: "ZERO STORE 4/4: Folds x.a3 (+32) and zeroes +32(%rdi). All 32 bytes of heap payload are now GREEN!",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x" }, "%rax": { state: "ObjPtr", val: "&x->a0" }, "%rbx": { state: "Sec", val: "sum (all 4)" } }),
+          extraRegs: "4 of 4 secret limbs wiped (32/32 bytes zeroed).",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Cleared", label: "0x0 (wiped)" }, "+16": { state: "Cleared", label: "0x0 (wiped)" }, "+24": { state: "Cleared", label: "0x0 (wiped)" }, "+32": { state: "Cleared", label: "0x0 (wiped)" } })
+        },
+        {
+          addr: "0x35", insn: "#APP / #NO_APP  (asm volatile memory barrier)", tag: "MEM BARRIER", tagKind: "ok",
+          leanLine: 5, cLine: 6,
+          note: "Compiler memory barrier prevents Clang -O3 DSE from deleting the 4 movq $0 stores above (compare HardenedFeWipeDse!).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* x (0x0)" }, "%rax": { state: "ObjPtr", val: "&x->a0" }, "%rbx": { state: "Sec", val: "sum" } }),
+          extraRegs: "DSE defeated cleanly with 0 runtime cycles added.",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Cleared", label: "0x0 (barrier)" }, "+16": { state: "Cleared", label: "0x0 (barrier)" }, "+24": { state: "Cleared", label: "0x0 (barrier)" }, "+32": { state: "Cleared", label: "0x0 (barrier)" } })
+        },
+        {
+          addr: "0x35", insn: "callq   mi_free@PLT", tag: "UNCOND FREE", tagKind: "accent",
+          leanLine: 5, cLine: 6,
+          note: "Direct unconditional free with NO m_rc check and NO atomic lock: @* statically guaranteed m_rc == 1.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "freed ptr" }, "%rbx": { state: "Sec", val: "sum" } }),
+          extraRegs: "No refcount branch can skip wiping.",
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Cleared", label: "0x0 (freed)" }, "+16": { state: "Cleared", label: "0x0 (freed)" }, "+24": { state: "Cleared", label: "0x0 (freed)" }, "+32": { state: "Cleared", label: "0x0 (freed)" } })
+        },
+        {
+          addr: "0x3a", insn: "movq %rbx, %rax; popq %rbx; xorl %edi, %edi; retq", tag: "WIPE + RET", tagKind: "ok",
+          leanLine: 6, cLine: 7,
+          note: "PROOF POINT: Moves declassified sum to %rax, restores %rbx, wipes %edi via xorl %edi, %edi, and returns. 15 insns, 4x8B zero stores, 0 spills: CLEAN.",
+          regs: mkRegs({ "%rdi": { state: "Cleared", val: "0x0 (xorl)" }, "%rax": { state: "Pub", val: "declassified sum" }, "%rbx": { state: "Pub", val: "restored" }, "ZF/CF": { state: "Cleared", val: "ZF=1 CF=0" } }),
+          extraRegs: "All 4 heap limbs wiped + %rdi cleared before retq.",
+          extraRegsOk: true,
+          stack: mkStack(),
+          heap: mkHeap({ "+8": { state: "Cleared", label: "0x0 (wiped)" }, "+16": { state: "Cleared", label: "0x0 (wiped)" }, "+24": { state: "Cleared", label: "0x0 (wiped)" }, "+32": { state: "Cleared", label: "0x0 (wiped)" } })
+        }
+      ]
+    },
+
+    {
+      id: "vouch-policy",
+      name: "Vouch.Policy.step",
+      category: "leancov",
+      verdict: "leancov 100%",
+      verdictKind: "accent",
+      sidebarSub: "100% branch cov · CC 6 / Cog 9 / CRAP 6.0 · 21,418 fuzz steps",
+      chips: ["100% branch cov", "CC 6 · Cog 9", "CRAP 6.0", "21,418 fuzz steps"],
+      summary: "Source-level leancov lens over Vouch's spending-policy state machine across all ite/match arms. Cross-checked across 21,418 vouch-fuzz differential steps against VouchOracle with 6/6 AST mutants killed. Toggle the surviving mutant switch below to see CRAP and secret_badge_positive_iff react live.",
+      invariant: {
+        secrecyVal: "CLEAN (pure policy)",
+        secrecyPass: true,
+        dudectVal: "N/A (source lens)",
+        dudectPass: true,
+        covVal: "100% (10/10 arms)",
+        covPass: true,
+        mutants: 0
+      },
+      leancov: {
+        mccabe: 6,
+        cognitive: 9,
+        crapClean: "6.0",
+        crapMutant: "11.4",
+        fuzzSteps: "21,418",
+        mutants: [
+          { id: "M1", loc: "L3", diff: ".frozen -> .active", statusClean: "KILLED (#104)", statusSurv: "KILLED (#104)", isTarget: false },
+          { id: "M2", loc: "L5", diff: "amount == 0 -> != 0", statusClean: "KILLED (#18)", statusSurv: "KILLED (#18)", isTarget: false },
+          { id: "M3", loc: "L7", diff: "!contains -> contains", statusClean: "KILLED (#42)", statusSurv: "KILLED (#42)", isTarget: false },
+          { id: "M4", loc: "L11", diff: ">= threshold -> > threshold", statusClean: "KILLED (#14,209)", statusSurv: "SURVIVING!", isTarget: true },
+          { id: "M5", loc: "L11", diff: "&& !cosigned -> || !cosigned", statusClean: "KILLED (#311)", statusSurv: "KILLED (#311)", isTarget: false },
+          { id: "M6", loc: "L14", diff: "spent + amount -> spent", statusClean: "KILLED (#89)", statusSurv: "KILLED (#89)", isTarget: false }
+        ]
+      },
+      leanSub: "leancov branch hits + AST mutation lens",
+      leanLines: [
+        { num: 1, text: "def Vouch.Policy.step (st : PolicyState) (ev : SpendEvent) : PolicyResult :=" },
+        { num: 2, text: "  match st.status with", cov: "match 2/2" },
+        { num: 3, text: "  | .frozen => .deny .vaultFrozen", cov: "hit 3,104" },
+        { num: 4, text: "  | .active =>", cov: "hit 18,314" },
+        { num: 5, text: "    if ev.amount == 0 then .deny .zeroAmount", cov: "T:1,412 F:16,902" },
+        { num: 6, text: "    else if !st.allowlist.contains ev.dest then", cov: "T:4,218 F:12,684" },
+        { num: 7, text: "      .deny .unapprovedDest" },
+        { num: 8, text: "    else if st.spentToday + ev.amount > st.dailyCap then", cov: "T:4,890 F:7,794" },
+        { num: 9, text: "      .deny .overDailyCap" },
+        { num: 10, text: "    else if ev.amount >= st.cosignThreshold && !ev.cosigned then", cov: "T:3,612 F:4,182", covMutantWarn: "M4 boundary!" },
+        { num: 11, text: "      .requireCosigner" },
+        { num: 12, text: "    else" },
+        { num: 13, text: "      .approve { st with spentToday := st.spentToday + ev.amount }", cov: "hit 4,182" }
+      ],
+      cSub: "leancov probe + VouchOracle differential check",
+      cLines: [
+        { num: 1, kind: "ctx", text: "/* leancov source-branch counters (21,418 vouch-fuzz steps vs VouchOracle) */" },
+        { num: 2, kind: "add", text: "+ leancov_hit(BRANCH_MATCH_FROZEN);   // 3,104 hits  (VouchOracle == match)" },
+        { num: 3, kind: "add", text: "+ leancov_hit(BRANCH_ITE_ZERO_AMT);   // T: 1,412 | F: 16,902" },
+        { num: 4, kind: "add", text: "+ leancov_hit(BRANCH_ITE_ALLOWLIST);  // T: 4,218 | F: 12,684" },
+        { num: 5, kind: "add", text: "+ leancov_hit(BRANCH_ITE_DAILY_CAP);  // T: 4,890 | F: 7,794" },
+        { num: 6, kind: "add", text: "+ leancov_hit(BRANCH_ITE_COSIGNER);   // T: 3,612 | F: 4,182" },
+        { num: 7, kind: "del", text: "- /* Mutant M4: (ev.amount > st.cosignThreshold) skips exact == boundary! */" },
+        { num: 8, kind: "add", text: "+ /* Oracle step #14,209 (amount == cosignThreshold, !cosigned) kills M4 */" },
+        { num: 9, kind: "ctx", text: "assert(vouch_policy_step(st, ev) == vouch_oracle_step(st, ev));" }
+      ],
+      asmSub: "Policy decision trace · 21,418 differential steps",
+      hasHazard: false,
+      hazardStep: 4,
+      steps: [
+        {
+          addr: "S01", insn: "match st.status  (.frozen vs .active)", tag: "MATCH 2/2", tagKind: "ok",
+          leanLine: 2, cLine: 2,
+          note: "Both match arms covered (3,104 frozen denials, 18,314 active evaluations). Zero secret operands in policy state.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "PolicyState*" }, "%rsi": { state: "ObjPtr", val: "SpendEvent*" }, "%rax": { state: "Pub", val: "status=.active" } }),
+          extraRegs: "Pure decision state machine: 0 secret registers, 0 secret stack spills.",
+          stack: mkStack({ "rsp-8": { state: "Pub", label: "st.status" } }),
+          heap: mkHeap({ "+8": { state: "Pub", label: "dailyCap" }, "+16": { state: "Pub", label: "spentToday" }, "+24": { state: "Pub", label: "threshold" }, "+32": { state: "Pub", label: "status" } })
+        },
+        {
+          addr: "S02", insn: "ite (ev.amount == 0) -> .deny .zeroAmount", tag: "ITE 100%", tagKind: "ok",
+          leanLine: 5, cLine: 3,
+          note: "Branch covered T: 1,412 / F: 16,902. Mutant M2 (== -> !=) killed at fuzz step #18 against VouchOracle.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "PolicyState*" }, "%rsi": { state: "ObjPtr", val: "SpendEvent*" }, "%rcx": { state: "Pub", val: "amount=50000" } }),
+          extraRegs: "Mutant M2 killed at differential step #18.",
+          stack: mkStack({ "rsp-8": { state: "Pub", label: "st.status" } }),
+          heap: mkHeap({ "+8": { state: "Pub", label: "dailyCap" }, "+16": { state: "Pub", label: "spentToday" }, "+24": { state: "Pub", label: "threshold" }, "+32": { state: "Pub", label: "status" } })
+        },
+        {
+          addr: "S03", insn: "ite (!st.allowlist.contains ev.dest)", tag: "ITE 100%", tagKind: "ok",
+          leanLine: 6, cLine: 4,
+          note: "Allowlist gate covered T: 4,218 / F: 12,684. Mutant M3 killed at step #42.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "PolicyState*" }, "%rsi": { state: "ObjPtr", val: "SpendEvent*" }, "%rax": { state: "Pub", val: "allow=true" } }),
+          extraRegs: "Mutant M3 killed at differential step #42.",
+          stack: mkStack({ "rsp-8": { state: "Pub", label: "st.status" } }),
+          heap: mkHeap({ "+8": { state: "Pub", label: "dailyCap" }, "+16": { state: "Pub", label: "spentToday" }, "+24": { state: "Pub", label: "threshold" }, "+32": { state: "Pub", label: "status" } })
+        },
+        {
+          addr: "S04", insn: "ite (spentToday + amount > dailyCap)", tag: "ITE 100%", tagKind: "ok",
+          leanLine: 8, cLine: 5,
+          note: "Daily cap gate covered T: 4,890 / F: 7,794. All 21,418 steps match VouchOracle.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "PolicyState*" }, "%rsi": { state: "ObjPtr", val: "SpendEvent*" }, "%rdx": { state: "Pub", val: "spent+amt" } }),
+          extraRegs: "McCabe CC = 6, Cognitive = 9, CRAP = 6.0.",
+          stack: mkStack({ "rsp-8": { state: "Pub", label: "st.status" } }),
+          heap: mkHeap({ "+8": { state: "Pub", label: "dailyCap" }, "+16": { state: "Pub", label: "spentToday" }, "+24": { state: "Pub", label: "threshold" }, "+32": { state: "Pub", label: "status" } })
+        },
+        {
+          addr: "S05", insn: "ite (amount >= cosignThreshold && !cosigned)", tag: "BOUNDARY", tagKind: "accent",
+          leanLine: 10, cLine: 8,
+          note: "Boundary check (T: 3,612 / F: 4,182). Fuzz step #14,209 hits amount == cosignThreshold without cosigner, killing AST mutant M4 (>= -> >).",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "PolicyState*" }, "%rsi": { state: "ObjPtr", val: "SpendEvent*" }, "%rcx": { state: "Pub", val: "amt==thresh" }, "ZF/CF": { state: "Pub", val: "ZF=1 (==)" } }),
+          extraRegs: "Toggle 'Surviving Mutant (M4)' in Pane 1 to see invariant bar flip RED even at 100% branch cov.",
+          extraRegsOk: true,
+          stack: mkStack({ "rsp-8": { state: "Pub", label: "st.status" } }),
+          heap: mkHeap({ "+8": { state: "Pub", label: "dailyCap" }, "+16": { state: "Pub", label: "spentToday" }, "+24": { state: "Pub", label: "threshold" }, "+32": { state: "Pub", label: "status" } })
+        },
+        {
+          addr: "S06", insn: "return .approve { st with spentToday := spent + amt }", tag: "ORACLE OK", tagKind: "ok",
+          leanLine: 13, cLine: 9,
+          note: "Approved path hit 4,182 times. Mutant M6 killed at step #89. Full 21,418/21,418 agreement with VouchOracle.",
+          regs: mkRegs({ "%rax": { state: "ObjPtr", val: "PolicyResult" }, "%rdi": { state: "ObjPtr", val: "PolicyState*" } }),
+          extraRegs: "100% branch coverage + 6/6 AST mutants killed.",
+          extraRegsOk: true,
+          stack: mkStack({ "rsp-8": { state: "Pub", label: "st.status" } }),
+          heap: mkHeap({ "+8": { state: "Pub", label: "dailyCap" }, "+16": { state: "Pub", label: "spentToday'" }, "+24": { state: "Pub", label: "threshold" }, "+32": { state: "Pub", label: "status" } })
+        }
+      ]
+    }
+  ];
+
+  const state = {
+    filter: "all",
+    symbolId: "fe-same",
+    stepIdx: 0,
+    disableNegControl: false,
+    simulateSurvivingMutant: false,
+    playTimer: null
+  };
+
+  function getSymbol() {
+    for (let i = 0; i < SYMBOLS.length; i++) {
+      if (SYMBOLS[i].id === state.symbolId) return SYMBOLS[i];
+    }
+    return SYMBOLS[0];
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function highlightLean(raw) {
+    const cmtIdx = raw.indexOf("--");
+    let codePart = raw;
+    let cmtPart = "";
+    if (cmtIdx !== -1) {
+      codePart = raw.slice(0, cmtIdx);
+      cmtPart = raw.slice(cmtIdx);
+    }
+    let out = escapeHtml(codePart);
+    out = out.replace(/@\[secret\]/g, '<span class="tok-attr">@[secret]</span>');
+    out = out.replace(/@\*/g, '<span class="tok-own">@*</span>');
+    out = out.replace(/@&amp;/g, '<span class="tok-borrow">@&amp;</span>');
+    out = out.replace(/@pub\b/g, '<span class="tok-attr">@pub</span>');
+    out = out.replace(/declassify%/g, '<span class="tok-declass">declassify%</span>');
+    if (cmtPart) {
+      out += '<span class="tok-cmt">' + escapeHtml(cmtPart) + "</span>";
+    }
+    return out;
+  }
+
+  function stopPlay() {
+    if (state.playTimer !== null) {
+      window.clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+    const btn = document.getElementById("btn-play");
+    if (btn) btn.textContent = "Play";
+  }
+
+  function togglePlay() {
+    if (state.playTimer !== null) {
+      stopPlay();
+      return;
+    }
+    const sym = getSymbol();
+    if (state.stepIdx >= sym.steps.length - 1) {
+      state.stepIdx = 0;
+      renderStepState();
+    }
+    const btn = document.getElementById("btn-play");
+    if (btn) btn.textContent = "Pause";
+    state.playTimer = window.setInterval(function () {
+      const currentSym = getSymbol();
+      if (state.stepIdx < currentSym.steps.length - 1) {
+        state.stepIdx += 1;
+        renderStepState();
+      } else {
+        stopPlay();
+      }
+    }, 900);
+  }
+
+  function renderSidebar() {
+    const list = document.getElementById("sym-list");
+    const countEl = document.getElementById("sym-count");
+    const visible = SYMBOLS.filter(function (s) {
+      return state.filter === "all" || s.category === state.filter;
+    });
+    countEl.textContent = visible.length + " of " + SYMBOLS.length;
+
+    let html = "";
+    for (let i = 0; i < visible.length; i++) {
+      const s = visible[i];
+      const activeCls = s.id === state.symbolId ? " active" : "";
+      html +=
+        '<button type="button" class="sym-card' + activeCls + '" data-sym="' + s.id + '">' +
+          '<div class="sym-row">' +
+            '<span class="sym-name">' + escapeHtml(s.name) + "</span>" +
+            '<span class="pill ' + s.verdictKind + '">' + escapeHtml(s.verdict) + "</span>" +
+          "</div>" +
+          '<div class="sym-sub">' + escapeHtml(s.sidebarSub) + "</div>" +
+        "</button>";
+    }
+    list.innerHTML = html;
+
+    const buttons = list.querySelectorAll(".sym-card");
+    for (let i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener("click", function () {
+        selectSymbol(this.getAttribute("data-sym"));
+      });
+    }
+  }
+
+  function renderInvariantBar() {
+    const sym = getSymbol();
+    const inv = sym.invariant;
+    const negOk = !state.disableNegControl;
+    const mutantsCount = (sym.id === "vouch-policy" && state.simulateSurvivingMutant) ? 1 : inv.mutants;
+    const mutOk = mutantsCount === 0;
+    const allPass = inv.secrecyPass && negOk && inv.dudectPass && inv.covPass && mutOk;
+
+    const bar = document.getElementById("invariant-bar");
+    const badge = document.getElementById("inv-badge");
+    const toggleWrap = document.getElementById("neg-toggle-wrap");
+
+    bar.classList.toggle("is-fail", !allPass);
+    toggleWrap.classList.toggle("active", state.disableNegControl);
+
+    if (allPass) {
+      badge.className = "badge-verdict ok";
+      badge.textContent = "VERIFIED GREEN";
+    } else if (!negOk && inv.secrecyPass && inv.dudectPass && inv.covPass && mutOk) {
+      badge.className = "badge-verdict err";
+      badge.textContent = "BLOCKED RED — NEGATIVE CONTROL DISABLED";
+    } else if (!mutOk) {
+      badge.className = "badge-verdict err";
+      badge.textContent = "BLOCKED RED — SURVIVING MUTANT";
+    } else {
+      badge.className = "badge-verdict err";
+      badge.textContent = "BLOCKED RED — " + sym.verdict;
+    }
+
+    const clauses = [
+      { pred: "secrecy == CLEAN", val: inv.secrecyVal, pass: inv.secrecyPass },
+      { pred: "negControlsTripped", val: negOk ? "4/4 tripped" : "0/4 DISABLED", pass: negOk },
+      { pred: "|t| < 4.50", val: inv.dudectVal, pass: inv.dudectPass },
+      { pred: "cov == 100%", val: inv.covVal, pass: inv.covPass },
+      { pred: "mutants == 0", val: mutOk ? "0 surviving" : mutantsCount + " surviving (M4)", pass: mutOk }
+    ];
+
+    let html = "";
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      html +=
+        '<div class="inv-clause ' + (c.pass ? "pass" : "fail") + '">' +
+          '<span class="cl-pred">' + escapeHtml(c.pred) + "</span>" +
+          '<span class="cl-val">' +
+            "<span>" + escapeHtml(c.val) + "</span>" +
+            '<span class="cl-mark">' + (c.pass ? "PASS" : "FAIL") + "</span>" +
+          "</span>" +
+        "</div>";
+    }
+    document.getElementById("inv-clauses").innerHTML = html;
+  }
+
+  function renderBannerAndPanes() {
+    const sym = getSymbol();
+    document.getElementById("sym-title").textContent = sym.name;
+    document.getElementById("sym-desc").textContent = sym.summary;
+
+    let chipsHtml = "";
+    for (let i = 0; i < sym.chips.length; i++) {
+      chipsHtml += '<span class="metric-chip">' + escapeHtml(sym.chips[i]) + "</span>";
+    }
+    document.getElementById("sym-metrics").innerHTML = chipsHtml;
+
+    document.getElementById("lean-sub").textContent = sym.leanSub;
+    document.getElementById("c-sub").textContent = sym.cSub;
+    document.getElementById("asm-sub").textContent = sym.asmSub;
+
+    // Pane 1: Lean 4 Source
+    let leanHtml = "";
+    for (let i = 0; i < sym.leanLines.length; i++) {
+      const line = sym.leanLines[i];
+      let covHtml = "";
+      if (line.cov) {
+        const warnMut = sym.id === "vouch-policy" && state.simulateSurvivingMutant && line.covMutantWarn;
+        covHtml = '<span class="cov-tag' + (warnMut ? " warn" : "") + '">' +
+          escapeHtml(warnMut ? line.covMutantWarn : line.cov) + "</span>";
+      }
+      leanHtml +=
+        '<div class="code-line" data-lean-line="' + line.num + '">' +
+          '<span class="ln">' + line.num + "</span>" +
+          '<span class="src-txt">' + highlightLean(line.text) + "</span>" +
+          covHtml +
+        "</div>";
+    }
+    document.getElementById("lean-pane").innerHTML = leanHtml;
+
+    // leancov mutant panel (only for Vouch.Policy.step)
+    const lcBox = document.getElementById("leancov-box");
+    if (sym.leancov) {
+      lcBox.hidden = false;
+      const lc = sym.leancov;
+      const surv = state.simulateSurvivingMutant;
+      const crapVal = surv ? lc.crapMutant : lc.crapClean;
+      let mutRows = "";
+      for (let i = 0; i < lc.mutants.length; i++) {
+        const m = lc.mutants[i];
+        const isSurv = surv && m.isTarget;
+        const stText = isSurv ? m.statusSurv : m.statusClean;
+        mutRows +=
+          '<div class="mutant-row' + (isSurv ? " surviving" : "") + '">' +
+            "<span><strong>" + escapeHtml(m.id) + "</strong> <code>" + escapeHtml(m.diff) + "</code></span>" +
+            '<span class="pill ' + (isSurv ? "err" : "ok") + '">' + escapeHtml(stText) + "</span>" +
+          "</div>";
+      }
+      lcBox.innerHTML =
+        '<div class="leancov-top">' +
+          '<div class="leancov-scores">' +
+            '<span class="metric-chip">McCabe CC: ' + lc.mccabe + "</span>" +
+            '<span class="metric-chip">Cognitive: ' + lc.cognitive + "</span>" +
+            '<span class="metric-chip">CRAP: ' + escapeHtml(crapVal) + "</span>" +
+            '<span class="metric-chip">vouch-fuzz: ' + lc.fuzzSteps + " steps</span>" +
+          "</div>" +
+          '<div class="mutant-toggle-group" role="group" aria-label="AST mutant comparison">' +
+            '<button type="button" id="mut-killed-btn" class="mut-btn' + (!surv ? " active" : "") + '">Killed (6/6)</button>' +
+            '<button type="button" id="mut-surv-btn" class="mut-btn' + (surv ? " active warn" : "") + '">Surviving (M4)</button>' +
+          "</div>" +
+        "</div>" +
+        '<div class="mutant-grid">' + mutRows + "</div>";
+
+      document.getElementById("mut-killed-btn").addEventListener("click", function () {
+        state.simulateSurvivingMutant = false;
+        renderBannerAndPanes();
+        renderInvariantBar();
+        renderStepState();
+      });
+      document.getElementById("mut-surv-btn").addEventListener("click", function () {
+        state.simulateSurvivingMutant = true;
+        renderBannerAndPanes();
+        renderInvariantBar();
+        renderStepState();
+      });
+    } else {
+      lcBox.hidden = true;
+      lcBox.innerHTML = "";
+    }
+
+    // Pane 2: Emitted C
+    let cHtml = "";
+    for (let i = 0; i < sym.cLines.length; i++) {
+      const cl = sym.cLines[i];
+      const diffCls = cl.kind === "del" ? " diff-del" : (cl.kind === "add" ? " diff-add" : "");
+      cHtml +=
+        '<div class="code-line' + diffCls + '" data-c-line="' + cl.num + '">' +
+          '<span class="ln">' + cl.num + "</span>" +
+          '<span class="src-txt">' + escapeHtml(cl.text) + "</span>" +
+        "</div>";
+    }
+    document.getElementById("c-pane").innerHTML = cHtml;
+
+    // Pane 3: Lifted x86-64 Lprog instructions
+    const asmList = document.getElementById("asm-list");
+    let asmHtml = "";
+    for (let i = 0; i < sym.steps.length; i++) {
+      const st = sym.steps[i];
+      const hazCls = (sym.hasHazard && st.tagKind === "err") ? " is-hazard" : "";
+      asmHtml +=
+        '<button type="button" class="asm-row' + hazCls + '" role="option" data-step="' + i + '">' +
+          '<span class="asm-addr">' + escapeHtml(st.addr) + "</span>" +
+          '<span class="asm-insn">' + escapeHtml(st.insn) + "</span>" +
+          '<span class="asm-tag ' + st.tagKind + '">' + escapeHtml(st.tag) + "</span>" +
+        "</button>";
+    }
+    asmList.innerHTML = asmHtml;
+
+    const rows = asmList.querySelectorAll(".asm-row");
+    for (let i = 0; i < rows.length; i++) {
+      rows[i].addEventListener("click", function () {
+        stopPlay();
+        state.stepIdx = parseInt(this.getAttribute("data-step"), 10);
+        renderStepState();
+      });
+    }
+
+    // Jump to Hazard button styling
+    const hazBtn = document.getElementById("btn-hazard");
+    if (sym.hasHazard) {
+      hazBtn.className = "btn hazard";
+      hazBtn.textContent = "Jump to Hazard";
+    } else {
+      hazBtn.className = "btn hazard clean-jump";
+      hazBtn.textContent = "Jump to Hazard / Proof";
+    }
+  }
+
+  function renderStepState() {
+    const sym = getSymbol();
+    if (state.stepIdx < 0) state.stepIdx = 0;
+    if (state.stepIdx >= sym.steps.length) state.stepIdx = sym.steps.length - 1;
+    const step = sym.steps[state.stepIdx];
+
+    document.getElementById("step-counter").textContent =
+      "Step " + (state.stepIdx + 1) + " / " + sym.steps.length;
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === sym.steps.length - 1;
+
+    // Highlight active rows in Panes 1, 2, 3
+    const leanLines = document.querySelectorAll("#lean-pane .code-line");
+    for (let i = 0; i < leanLines.length; i++) {
+      const ln = parseInt(leanLines[i].getAttribute("data-lean-line"), 10);
+      leanLines[i].classList.toggle("hl", ln === step.leanLine);
+    }
+
+    const cLines = document.querySelectorAll("#c-pane .code-line");
+    for (let i = 0; i < cLines.length; i++) {
+      const ln = parseInt(cLines[i].getAttribute("data-c-line"), 10);
+      cLines[i].classList.toggle("hl", ln === step.cLine);
+    }
+
+    const asmRows = document.querySelectorAll("#asm-list .asm-row");
+    for (let i = 0; i < asmRows.length; i++) {
+      const active = i === state.stepIdx;
+      asmRows[i].classList.toggle("active", active);
+      asmRows[i].setAttribute("aria-selected", active ? "true" : "false");
+    }
+
+    document.getElementById("step-note").innerHTML =
+      "<strong>" + escapeHtml(step.addr) + " (" + escapeHtml(step.tag) + "):</strong> " +
+      escapeHtml(step.note);
+
+    // Register Taint Grid
+    let regHtml = "";
+    for (let i = 0; i < REGS.length; i++) {
+      const rName = REGS[i];
+      const info = step.regs[rName] || { state: "Pub", val: "unused" };
+      regHtml +=
+        '<div class="reg-cell st-' + info.state + '">' +
+          '<div class="reg-top">' +
+            '<span class="reg-name">' + escapeHtml(rName) + "</span>" +
+            '<span class="reg-taint">' + escapeHtml(info.state) + "</span>" +
+          "</div>" +
+          '<div class="reg-val">' + escapeHtml(info.val) + "</div>" +
+        "</div>";
+    }
+    document.getElementById("reg-grid").innerHTML = regHtml;
+
+    const extraEl = document.getElementById("extra-reg-note");
+    extraEl.textContent = step.extraRegs || "";
+    extraEl.className = "extra-reg-note" + (step.extraRegsOk ? " is-ok" : "");
+
+    // Stack Frame Heatmap
+    let stackHtml = "";
+    for (let i = 0; i < STACK_SLOTS.length; i++) {
+      const off = STACK_SLOTS[i];
+      const sl = step.stack[off] || { state: "Pub", label: "clean" };
+      stackHtml +=
+        '<div class="slot st-' + sl.state + '">' +
+          '<span class="slot-off">' + escapeHtml(off) + "</span>" +
+          '<span class="slot-lbl">' + escapeHtml(sl.label) + "</span>" +
+        "</div>";
+    }
+    document.getElementById("stack-grid").innerHTML = stackHtml;
+
+    // Heap Payload Heatmap
+    let heapHtml = "";
+    for (let i = 0; i < HEAP_SLOTS.length; i++) {
+      const off = HEAP_SLOTS[i];
+      const hl = step.heap[off] || { state: "Pub", label: "clean" };
+      heapHtml +=
+        '<div class="slot st-' + hl.state + '">' +
+          '<span class="slot-off">heap ' + escapeHtml(off) + "</span>" +
+          '<span class="slot-lbl">' + escapeHtml(hl.label) + "</span>" +
+        "</div>";
+    }
+    document.getElementById("heap-grid").innerHTML = heapHtml;
+  }
+
+  function selectSymbol(id) {
+    stopPlay();
+    state.symbolId = id;
+    state.stepIdx = 0;
+    renderSidebar();
+    renderInvariantBar();
+    renderBannerAndPanes();
+    renderStepState();
+  }
+
+  function bindEvents() {
+    const filterBtns = document.querySelectorAll(".filter-btn");
+    for (let i = 0; i < filterBtns.length; i++) {
+      filterBtns[i].addEventListener("click", function () {
+        state.filter = this.getAttribute("data-filter");
+        for (let j = 0; j < filterBtns.length; j++) {
+          filterBtns[j].classList.toggle("active", filterBtns[j] === this);
+        }
+        const visible = SYMBOLS.filter(function (s) {
+          return state.filter === "all" || s.category === state.filter;
+        });
+        const stillVisible = visible.some(function (s) { return s.id === state.symbolId; });
+        if (!stillVisible && visible.length > 0) {
+          selectSymbol(visible[0].id);
+        } else {
+          renderSidebar();
+        }
+      });
+    }
+
+    document.getElementById("neg-toggle").addEventListener("change", function () {
+      state.disableNegControl = this.checked;
+      renderInvariantBar();
+    });
+
+    document.getElementById("btn-prev").addEventListener("click", function () {
+      stopPlay();
+      if (state.stepIdx > 0) {
+        state.stepIdx -= 1;
+        renderStepState();
+      }
+    });
+
+    document.getElementById("btn-next").addEventListener("click", function () {
+      stopPlay();
+      const sym = getSymbol();
+      if (state.stepIdx < sym.steps.length - 1) {
+        state.stepIdx += 1;
+        renderStepState();
+      }
+    });
+
+    document.getElementById("btn-play").addEventListener("click", togglePlay);
+
+    document.getElementById("btn-hazard").addEventListener("click", function () {
+      stopPlay();
+      const sym = getSymbol();
+      state.stepIdx = sym.hazardStep;
+      renderStepState();
+    });
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA")) {
+        return;
+      }
+      if (ev.key === "ArrowLeft") {
+        stopPlay();
+        if (state.stepIdx > 0) {
+          state.stepIdx -= 1;
+          renderStepState();
+        }
+      } else if (ev.key === "ArrowRight") {
+        stopPlay();
+        const sym = getSymbol();
+        if (state.stepIdx < sym.steps.length - 1) {
+          state.stepIdx += 1;
+          renderStepState();
+        }
+      } else if (ev.key === " " || ev.code === "Space") {
+        if (ev.target && ev.target.tagName === "BUTTON") return;
+        ev.preventDefault();
+        togglePlay();
+      } else if (ev.key === "h" || ev.key === "H") {
+        stopPlay();
+        state.stepIdx = getSymbol().hazardStep;
+        renderStepState();
+      }
+    });
+  }
+
+  bindEvents();
+  selectSymbol("fe-same");
+})();
+</script>
+</body>
+</html>

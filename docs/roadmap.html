@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap: Uniqueness, Binary Secrecy, Verified UI, and Lean FRO Y4-1 (2027)</title>
+<meta name="description" content="Canonical cross-project roadmap linking uniqueness-v2, secret-v1, LeanAsm binary lifting, LeanNative journeys and workbench, Vouch, and the Lean FRO Year 4 Part 1 compiler roadmap.">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1c1a; --muted: #6b6860; --rule: #e2dfd6;
+    --code-bg: #f1eee6; --accent: #1f5fa8; --ok: #2f7a4b; --todo: #9a6a12; --err: #a8322a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16171a; --fg: #e6e3dc; --muted: #9a968c; --rule: #2c2e33;
+      --code-bg: #1f2125; --accent: #7fb2ee; --ok: #6fc18d; --todo: #d9a94e; --err: #ee8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  }
+  main { max-width: 44rem; margin: 0 auto; padding: 2.25rem 1.25rem 5rem; }
+  .topnav {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.15rem;
+    padding-bottom: .9rem; margin-bottom: 2.1rem; border-bottom: 1px solid var(--rule);
+    font: .9rem/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .topnav .brand { font-weight: 700; color: var(--fg); text-decoration: none; margin-right: .35rem; }
+  .topnav a { text-decoration: none; color: var(--muted); }
+  .topnav a:hover { color: var(--accent); text-decoration: underline; }
+  .topnav a[aria-current="page"] { color: var(--fg); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+  h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 .6rem; letter-spacing: -.01em; }
+  h2 { font-size: 1.3rem; margin: 3rem 0 .6rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1.02rem; margin: 1.6rem 0 .3rem; }
+  p { margin: .7rem 0; }
+  .lede { font-size: 1.15rem; color: var(--muted); margin: 0 0 1.5rem; }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  code, pre { font: .86em/1.55 "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: .08em .3em; border-radius: 3px; }
+  pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: 6px; overflow-x: auto; margin: 1rem 0; }
+  pre code { background: none; padding: 0; font-size: 1em; }
+  .note { color: var(--muted); }
+  ol, ul { padding-left: 1.3rem; }
+  li { margin: .4rem 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .94rem; }
+  th, td { text-align: left; vertical-align: top; padding: .6rem .65rem .6rem 0; border-bottom: 1px solid var(--rule); }
+  th { font: 600 .74rem/1.4 ui-sans-serif, system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .tag { font: 600 .72rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; text-transform: uppercase; }
+  .done { color: var(--ok); }
+  .next { color: var(--todo); }
+  .links { font: .92rem/1.6 ui-sans-serif, system-ui, sans-serif; margin: 1.2rem 0 0; }
+  .links a { margin-right: 1.1rem; display: inline-block; }
+  .callout {
+    background: var(--code-bg); border-left: 3px solid var(--accent);
+    padding: .85rem 1rem; border-radius: 0 6px 6px 0; margin: 1.2rem 0;
+  }
+  .callout p { margin: .35rem 0; }
+  footer { margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<main>
+
+<nav class="topnav" aria-label="Site navigation">
+  <a class="brand" href="./index.html">lean-unique</a>
+  <a href="./index.html">Overview</a>
+  <a href="./silo-os.html">silo-os</a>
+  <a href="./secret.html">Secrets (@[secret])</a>
+  <a href="./inspector.html">Inspector</a>
+  <a href="./roadmap.html" aria-current="page">Roadmap</a>
+</nav>
+
+<h1>Cross-Project Roadmap</h1>
+<p class="lede">An evidence-first roadmap connecting compiler-checked uniqueness (<code>@*</code>),
+deterministic secret zeroization (<code>@[secret]</code>), post-link binary lifting
+(<code>LeanAsm</code>), verified native UI journeys (<code>LeanNative</code> and <code>Vouch</code>),
+and the Lean FRO Year 4 &ndash; Part 1 compiler plan.</p>
+
+<p class="links">
+  <a href="https://github.com/posix4e/lean4/tree/secret-v1">lean4 (secret-v1)</a>
+  <a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm">LeanAsm</a>
+  <a href="https://github.com/LeanNative/leannative/pull/112">LeanNative PR #112</a>
+  <a href="https://posix4e.github.io/growing-verified-systems/">Growing Verified Systems</a>
+  <a href="./inspector.html">Workbench Preview</a>
+</p>
+
+<h2>1. Shipped &amp; Verified Today</h2>
+<p>Every item below is built, measured, and reproduced on current branches rather than projected.</p>
+
+<table>
+  <thead>
+    <tr><th>Layer</th><th>Status</th><th>Verified Evidence</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong><code>uniqueness-v2</code> &amp; <code>secret-v1</code></strong><br>
+        <a href="https://github.com/posix4e/lean4/tree/secret-v1">posix4e/lean4</a></td>
+      <td><span class="tag done">Shipped</span></td>
+      <td><strong>8,655 / 8,655</strong> stage-1 targets built cleanly; <strong>1,371 / 1,371</strong>
+        unannotated standard-library C modules match stage 0 byte for byte; 30,000 generated
+        programs with zero uncaught run-time markers; <code>@[secret]</code> forbids shared RC
+        secrets (<code>m_rc &gt; 1</code>), elides <code>isShared</code> and cold allocation spills,
+        emits unconditional <code>lean_wipe_free_ctor</code> surviving <code>-O3</code> DSE, and
+        attaches <code>LEAN_SECRET_FN_ATTR</code> (<a href="./secret.html">details</a>).</td>
+    </tr>
+    <tr>
+      <td><strong><code>LeanAsm</code> Binary Lifting</strong><br>
+        <a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm">winnow-lean</a></td>
+      <td><span class="tag done">Shipped</span></td>
+      <td><strong>501 / 501</strong> Lake jobs green; <strong>80</strong> lifted x86-64 ELF
+        binary records (<code>machine-checked</code>, including whole-function <code>Fe.add</code>/<code>Fe.sub</code>
+        and 17-cut <code>-O3</code> 1,027-instruction <code>Fe.mul</code> equivalence, 75 kernel
+        theorems, 20.8M hardware checks); <code>secrecy-audit</code> 27/27 <code>[ct]</code>
+        <code>CLEAN</code> &amp; 3/3 <code>[control]</code> <code>LEAK</code>; <code>tdx2</code>
+        Intel Xeon Gold 6526Y <strong>28-binary <code>dudect</code></strong> silicon validation
+        (24/24 CT bounded <code>max |t| = 3.84 &lt; 4.50</code>; 4/4 negative controls
+        <code>|t| = 19.65..169.36</code>, including <code>SecpCt.Fe.same</code> at
+        <code>|t| = 160.02</code>).</td>
+    </tr>
+    <tr>
+      <td><strong><code>LeanNative</code> Journeys &amp; <code>journey-qa</code></strong><br>
+        <a href="https://github.com/LeanNative/leannative/pull/112">PR #112</a></td>
+      <td><span class="tag done">Shipped</span></td>
+      <td>Visible-English VoiceOver accessibility labels, hybrid inline English + Visible-English
+        DSL journeys, <code>--spec</code> living specifications, and <code>journey-qa</code>
+        auditing <code>English &harr; DSL trace &harr; Simulator PNGs &amp; MP4 video</code> with
+        mandatory sabotaged negative controls so a passing UI test cannot go green silently.</td>
+    </tr>
+    <tr>
+      <td><strong>Outside-In 5-Seam <code>Vouch</code></strong><br>
+        <a href="https://posix4e.github.io/growing-verified-systems/">growing-verified-systems</a></td>
+      <td><span class="tag done">Shipped</span></td>
+      <td>Rebuilt outside-in across five explicit TCB seams (<code>VouchCore</code>,
+        <code>VouchCosigner</code>, <code>VouchApp</code>, <code>VouchOracle</code>,
+        <code>VouchJourneys</code>), 100% <code>leancov</code> source branch coverage across
+        <code>ite</code>/<code>match</code> in <code>Vouch.Policy.step</code>, and
+        <strong>21,418</strong> <code>vouch-fuzz</code> differential steps against
+        <code>VouchOracle</code> with 6/6 AST mutants killed.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>2. Near-Term Next Steps</h2>
+<p>The next engineering milestones close the remaining gaps between compiler-enforced secrecy,
+mobile/enclave binaries, and the interactive developer workbench.</p>
+
+<table>
+  <thead>
+    <tr><th>Milestone</th><th>Status</th><th>Scope &amp; Exit Criteria</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Full <code>SecpCt</code> Schnorr / ECDSA on <code>stage1</code></strong></td>
+      <td><span class="tag next">Next</span></td>
+      <td>Port complete secp256k1 point multiplication, RFC 6979 / BIP-340 nonce derivation, and
+        Schnorr/ECDSA signing paths onto <code>secret-v1</code> (<code>@[secret]</code> +
+        <code>@*</code> / <code>@&amp;</code>). Exit gate: 0 SSE, 0 <code>isShared</code>, 0
+        <code>lock</code> decrements, and 0 unwiped stack spills across all curve routines.</td>
+    </tr>
+    <tr>
+      <td><strong>ARM64 Mach-O Lifting + <code>PSTATE.DIT</code></strong></td>
+      <td><span class="tag next">Next</span></td>
+      <td>Extend post-link secrecy auditing from x86-64 ELF to shipped iOS/macOS ARM64 Mach-O
+        binaries (<code>code-verification</code>), enforce <code>-DNDEBUG</code> in Xcode builds
+        (eliminating the 16,697 &rarr; 32,210 instruction and 706 live assert regression), and
+        verify hardware <code>PSTATE.DIT</code> (Data Independent Timing) around secret entry
+        points.</td>
+    </tr>
+    <tr>
+      <td><strong>Compiler-Derived Stack-Scrub Sizing &amp; Callee-Saved Auditing</strong></td>
+      <td><span class="tag next">Next</span></td>
+      <td>Replace fixed scrub widths (such as 256 bytes in <code>feMulScrub</code>) with
+        compiler-derived frame-size metadata so <code>lean_scrub_stack</code> covers every spilled
+        slot automatically, and audit callee-saved register saves/restores (<code>%rbx, %rbp,
+        %r12..%r15</code> on x86-64; <code>x19..x28</code> on ARM64) alongside
+        <code>zero_call_used_regs("used")</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Close <code>winnow-lean#157</code></strong></td>
+      <td><span class="tag next">Next</span></td>
+      <td>Land the hardened <code>SecpCt</code> verification suite and <code>secret-v1</code>
+        compiler integration, closing tracking issue <code>winnowwallet/winnow-lean#157</code> with
+        reproducible CI secrecy and equivalence checks.</td>
+    </tr>
+    <tr>
+      <td><strong>Standalone <code>LeanNative</code> Post-Link Measurement Tool (<code>.secret.json</code>)</strong></td>
+      <td><span class="tag next">Next</span></td>
+      <td>Emit a compact <code>.secret.json</code> manifest (or non-allocated
+        <code>.note.lean.secret</code> ELF/Mach-O section) from <code>lean4</code> listing each
+        <code>@[secret]</code> C symbol and parameter shape. Run ISA lifting and stack/branch/wipe
+        auditing outside <code>lean4</code> inside <code>LeanNative</code>'s post-link pipeline
+        (<code>verify-app</code>, <code>verify-ipa</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>Native Mac Catalyst <code>LeanNative</code> Workbench</strong></td>
+      <td><span class="tag next">Next</span></td>
+      <td>Ship the unified desktop workbench combining <code>leancov</code> source branch &amp;
+        mutant coverage with lifted <code>Lprog</code> taint/stack/heap scrubbing and proved
+        <code>LeanNative.Spec.secret_badge_positive_iff</code> badge truthfulness. Interactive
+        browser preview live now in <a href="./inspector.html"><code>inspector.html</code></a>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. Lean FRO Year 4 &ndash; Part 1 (Sept 2026 &ndash; Feb 2027) Alignment</h2>
+<p>The Lean FRO's
+<a href="https://lean-lang.org/fro/roadmap/y4-1/">Year 4 &ndash; Part 1 Roadmap (September 2026
+&ndash; February 2027)</a> explicitly schedules two compiler design items for that window, with
+implementation slated to begin in early 2027:</p>
+<ul>
+  <li><strong>Uniqueness annotations</strong> (static guarantees of single-owner values in Lean's
+    compiler pipeline).</li>
+  <li><strong>Stack-allocated objects</strong> (avoiding heap allocation and reference counting for
+    short-lived constructors whose lifetimes stay bounded).</li>
+</ul>
+
+<div class="callout">
+  <p><strong>Why <code>@[secret]</code> zeroization gives uniqueness &amp; stack allocation a
+  capability argument branch prediction cannot substitute for:</strong></p>
+  <p>On ordinary arrays, eliding <code>!lean_is_exclusive</code> saves under 1% of instructions
+  (as measured in <a href="https://github.com/leanprover/lean4/pull/13180">lean4#13180</a> and our
+  <code>qsort</code>/<code>unionfind</code> benchmarks) because modern branch predictors guess
+  <code>m_rc == 1</code> accurately on hot loops. For speed alone, dynamic exclusivity checks are
+  already fast.</p>
+  <p>Branch prediction, however, cannot delete a cold code path from the linked binary, cannot turn
+  a silent <code>2 &rarr; 1</code> reference-count leak into a compile-time error, and cannot stop
+  LLVM from spilling 2 to 32 secret limbs onto the x86-64 stack across a cold
+  <code>lean_alloc_ctor</code> call. Static <code>@*</code> uniqueness turns single ownership into
+  a <strong>capability</strong>: <code>m_rc == 1</code> is known statically, so
+  <code>lean_wipe_free_ctor</code> executes unconditionally with zero refcount checks and zero cold
+  allocator spills. Pairing uniqueness with Lean's planned <strong>stack-allocated objects</strong>
+  goes one step further: secret constructors live strictly in a bounded frame that can be scrubbed
+  in one deterministic epilogue sweep, with zero heap lifetime and zero atomic <code>lock</code>
+  traffic.</p>
+</div>
+
+<h3>Clean Architectural Boundary for Upstream Lean</h3>
+<p>This split keeps the core Lean compiler small and target-independent while still closing the
+gap all the way to silicon:</p>
+<ul>
+  <li><strong>Inside <code>lean4</code>:</strong> side-table <code>@*</code> uniqueness and
+    <code>@[secret]</code> contracts (kernel types unchanged, 1,371/1,371 unannotated library C
+    files byte-identical), unconditional <code>lean_wipe_free_ctor</code>, hoisted fresh
+    allocations, per-function <code>LEAN_SECRET_FN_ATTR</code>, and a tiny <code>.secret.json</code>
+    symbol manifest.</li>
+  <li><strong>Outside <code>lean4</code> (in <code>LeanNative</code> / <code>LeanAsm</code>):</strong>
+    heavy x86-64 ELF and ARM64 Mach-O ISA lifters, Clang <code>-O3</code> DSE and spill verification,
+    <code>dudect</code> silicon timing sweeps, <code>leancov</code> mutation coverage, and native
+    UI journey auditing.</li>
+</ul>
+
+<h2>4. Connected Repositories &amp; References</h2>
+<ul>
+  <li><a href="https://github.com/posix4e/lean4/tree/secret-v1"><code>posix4e/lean4</code> &mdash; <code>secret-v1</code> branch</a>
+    (<code>@[secret]</code> layered on <code>uniqueness-v2</code>).</li>
+  <li><a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm"><code>winnowwallet/winnow-lean</code> &mdash; <code>LeanAsm</code></a>
+    (<code>Lean &rarr; C &rarr; Asm &rarr; Lean</code> lifter, secrecy auditor, and <code>dudect</code> harness).</li>
+  <li><a href="https://github.com/LeanNative/leannative/pull/112"><code>LeanNative/leannative</code> PR #112</a>
+    (Visible-English journeys, <code>--spec</code>, and <code>journey-qa</code>).</li>
+  <li><a href="https://posix4e.github.io/growing-verified-systems/">Growing Verified Systems</a>
+    (outside-in 5-seam <code>Vouch</code> book and verification artifacts).</li>
+  <li><a href="https://lean-lang.org/fro/roadmap/y4-1/">Lean FRO Year 4 &ndash; Part 1 Roadmap (Sept 2026 &ndash; Feb 2027)</a>.</li>
+  <li><a href="./inspector.html">Interactive Unified Workbench Preview</a> &middot;
+    <a href="./secret.html">Secrets on top of uniqueness</a> &middot;
+    <a href="./silo-os.html">Uniqueness on silo-os</a> &middot;
+    <a href="./index.html">Uniqueness overview</a>.</li>
+</ul>
+
+<footer>
+  Updated December 2026. Part of the <code>lean-unique</code> documentation suite. Apache 2.0, the
+  same as Lean.
+</footer>
+
+</main>
+</body>
+</html>

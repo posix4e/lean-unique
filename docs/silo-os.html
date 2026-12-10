@@ -22,7 +22,16 @@
     margin: 0; background: var(--bg); color: var(--fg);
     font: 17px/1.6 Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   }
-  main { max-width: 44rem; margin: 0 auto; padding: 4rem 1.25rem 5rem; }
+  main { max-width: 44rem; margin: 0 auto; padding: 2.25rem 1.25rem 5rem; }
+  .topnav {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.15rem;
+    padding-bottom: .9rem; margin-bottom: 2.1rem; border-bottom: 1px solid var(--rule);
+    font: .9rem/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .topnav .brand { font-weight: 700; color: var(--fg); text-decoration: none; margin-right: .35rem; }
+  .topnav a { text-decoration: none; color: var(--muted); }
+  .topnav a:hover { color: var(--accent); text-decoration: underline; }
+  .topnav a[aria-current="page"] { color: var(--fg); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
   h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 .6rem; letter-spacing: -.01em; }
   h2 { font-size: 1.3rem; margin: 3rem 0 .6rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
   h3 { font-size: 1.02rem; margin: 1.6rem 0 .3rem; }
@@ -57,7 +66,14 @@
 <body>
 <main>
 
-<p class="links"><a href="./">&larr; lean-unique</a></p>
+<nav class="topnav" aria-label="Site navigation">
+  <a class="brand" href="./index.html">lean-unique</a>
+  <a href="./index.html">Overview</a>
+  <a href="./silo-os.html" aria-current="page">silo-os</a>
+  <a href="./secret.html">Secrets (@[secret])</a>
+  <a href="./inspector.html">Inspector</a>
+  <a href="./roadmap.html">Roadmap</a>
+</nav>
 <h1>On a real program: silo-os</h1>
 <p class="lede">The checker was first used outside its own examples on a Lean unikernel. It found
 copies that were happening, the fixes were measurable, and the checker itself cost little.</p>
@@ -153,7 +169,9 @@ Building the checker itself takes 3.4 s, once.</p>
   <li>Nothing was measured in an enclave. Memory and vsock costs there are different.</li>
   <li>No secret is under a contract here: silo-os holds none, and the signer built on it was left
     untouched in this measurement. A follow-up branch puts cryptographic secrets on top of
-    <code>@*</code> (<a href="./secret.html">Secrets on top of uniqueness</a>).</li>
+    <code>@*</code> (<a href="./secret.html">Secrets on top of uniqueness</a>; interactive binary
+    audit in <a href="./inspector.html">Inspector</a>; full plan in
+    <a href="./roadmap.html">Roadmap</a>).</li>
   <li>The socket and endpoint types are not under contract. Their functions return pairs, which the
     checker does not see through.</li>
   <li>The checker is unproved. On silo-os it sits behind the run-time checks, where a marker that
