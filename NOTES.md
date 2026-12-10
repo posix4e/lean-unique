@@ -439,6 +439,16 @@ as two built-in passes. What that showed:
 
 - 2026-12-02: the whole suite passes unchanged on 4.37.0-rc1. Written against 4.36.0.
 
+**Open defects on `secret-v1` and in the first prototype:**
+
+- On `secret-v1` as published: the `@[secret]` checker did not compare a `@pub` result with the
+  body (#1); the uniqueness check accepted a program that shares a `@*` value (#7); a field of a
+  secret nested in another secret was read with a double free (#9); an unused `SecretBuffer.wipe`
+  was removed and two `CT.barrier64` on one value were merged (#2). All are fixed in draft pull
+  request posix4e/lean4#2, which is not merged.
+- In this package, summaries were published from a fixed point that had not settled (#8); fixed in
+  draft pull request #10, not merged.
+
 ## Not done yet
 
 Element contracts deeper than one level or on other containers; borrows that outlive a call
