@@ -103,7 +103,7 @@ several have open soundness issues.</p>
       <td><strong><code>uniqueness-v2</code> &amp; <code>secret-v1</code></strong><br>
         <a href="https://github.com/posix4e/lean4/tree/secret-v1">posix4e/lean4</a></td>
       <td><span class="tag next">Built</span></td>
-      <td>The uniqueness checker rejects sharing a <code>@[secret]</code> value; in the cases
+      <td>The uniqueness checker is meant to reject sharing a <code>@[secret]</code> value (as published it accepted a program that shares a <code>@*</code> value); in the cases
         tested, drops of a whole owned secret emit <code>lean_wipe_free_ctor</code>, in-place
         updates elide <code>isShared</code> and the cold allocation path, and
         <code>LEAN_SECRET_FN_ATTR</code> is attached (<a href="./secret.html">details</a>).
@@ -111,11 +111,13 @@ several have open soundness issues.</p>
         measurements, not re-measured: 8,655 / 8,655 stage-1 targets built and 1,371 / 1,371
         unannotated standard-library C modules matched stage 0 byte for byte. 5,138 of 5,140
         tests pass locally.</td>
-      <td><code>@pub</code> on a result is not checked, and a function that is not
-        <code>@[secret]</code> can branch on a field of a secret
-        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a>). Projecting a field out of a unique secret pair emits
-        <code>lean_inc_ref</code> and frees the sibling without wiping
-        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>). The design note describes things the code does not have, and
+      <td>Four defects as published, all fixed in draft pull request <a href="https://github.com/posix4e/lean4/pull/2">posix4e/lean4#2</a>, which is not merged:
+        <code>@pub</code> on a result was not checked, and a function that is not
+        <code>@[secret]</code> could branch on a field of a secret
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a>; four gaps remain after the pull request); the uniqueness check accepted a program that shares a <code>@*</code> value
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/7">#7</a>); reading a field of a secret nested in another secret produced a double free
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/9">#9</a>); an unused <code>SecretBuffer.wipe</code> was removed by the compiler and two <code>CT.barrier64</code> on one value were merged
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>). Still open after it: projecting a field out of a unique secret still emits <code>lean_inc_ref</code>; the uniqueness check has no soundness proof; three label-collision cases are untested. The design note describes things the code does not have, and
         the fork has no CI (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/3">#3</a>).</td>
     </tr>
     <tr>
@@ -123,16 +125,16 @@ several have open soundness issues.</p>
         <a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm">winnow-lean</a></td>
       <td><span class="tag next">Built</span></td>
       <td>Lifted x86-64 ELF binary records with kernel-checked theorems about the lifted code. An
-        abstract-interpretation secrecy checker reports 27/27 <code>[ct]</code> entrypoints clean on the build with vectorization disabled (15 clean and 12 incomplete on the attested image)
-        and flags 3/3 <code>[control]</code> functions. <code>dudect</code> timing measured on
-        <code>tdx2</code> (Intel Xeon Gold 6526Y): 132/132 constant-time targets below the
+        abstract-interpretation secrecy checker reported 27/27 <code>[ct]</code> entrypoints clean on the no-vector build, which is not the attested code, under the checker before draft pull request <a href="https://github.com/winnowwallet/winnow-lean/pull/170">#170</a> (15 clean and 12 incomplete on the attested image)
+        and flagged 3/3 <code>[control]</code> functions. With the fail-closed checker of #170 (not merged), on the no-vector build: trusting unresolved calls, 16 clean, 8 leak reports, 3 unknown; not trusting, 3 clean, 22 leak reports, 2 unknown. 93 of 99 curve functions lift whole on the attested build. The committed <code>dudect</code> summaries
+        (<code>roundtrip/tdx2_results.json</code>, Intel Xeon Gold 6526Y) give 132/132 constant-time targets below the
         threshold with max <code>|t|</code> = 2.79 &lt; 4.50, negative controls
-        <code>|t|</code> = 7.88..477.99; the raw data is not yet in the repository.</td>
-      <td>The secrecy checker has no soundness theorem and reports clean on five small programs
+        <code>|t|</code> = 7.88..477.99; the raw per-batch data and binaries are not in the repository.</td>
+      <td>Neither secrecy checker has a soundness proof. The <code>LeanAsm</code> checker reported clean on five small programs
         that branch on a secret (winnow-lean <a href="https://github.com/winnowwallet/winnow-lean/issues/159">#159</a>). The Stage-2 round-trip theorems
         are about Lean text reconstructed by a trusted Python script (<a href="https://github.com/winnowwallet/winnow-lean/issues/163">#163</a>). The
         <code>Fe.mul</code> 17-cut equivalence and the count of 75 kernel theorems are not
-        supported as stated (<a href="https://github.com/winnowwallet/winnow-lean/issues/164">#164</a>). The timing numbers cannot be reproduced from the
+        supported as stated (<a href="https://github.com/winnowwallet/winnow-lean/issues/164">#164</a>); only the pass-1 theorem <code>feMulMaskO3P1_eq</code> exists. Whether the 8 leak reports are real is not known (<a href="https://github.com/winnowwallet/winnow-lean/issues/159">#159</a>). The timing numbers cannot be reproduced from the
         repository and earlier pages disagreed (<a href="https://github.com/winnowwallet/winnow-lean/issues/165">#165</a>). <code>secrecy-audit</code>
         cannot fail and its function list does not match the paper's (<a href="https://github.com/winnowwallet/winnow-lean/issues/166">#166</a>).
         <code>LeanAsm</code> cannot be built or its lift certificates checked from a clone, and
@@ -150,7 +152,7 @@ several have open soundness issues.</p>
         branch on a secret; Valgrind catches cases it misses (lean-bincheck <a href="https://github.com/posix4e/lean-bincheck/issues/1">#1</a>).
         Its non-interference theorem is against a model defined from the checker's own abstract
         state (lean-bincheck <a href="https://github.com/posix4e/lean-bincheck/issues/2">#2</a>). ARM64 Mach-O is untested in CI, the
-        <code>dudect</code> oracle is not run in CI, and the manifest is hand-written.</td>
+        <code>dudect</code> oracle is not run in CI, and the manifest is hand-written. Draft pull request <a href="https://github.com/posix4e/lean-bincheck/pull/3">#3</a> (not merged) makes it fail closed. On macOS arm64 the 8-function corpus as a linked executable gives the expected 3 clean and 5 flagged; object files and stub labels give wrong results (<a href="https://github.com/posix4e/lean-bincheck/issues/4">#4</a>); its instruction allowlists are reported to differ from Intel's and Arm's lists, not re-checked (<a href="https://github.com/posix4e/lean-bincheck/issues/5">#5</a>).</td>
     </tr>
     <tr>
       <td><strong><code>LeanNative</code> Journeys &amp; <code>journey-qa</code></strong><br>
@@ -353,8 +355,8 @@ implementation slated to begin in early 2027:</p>
   <code>lean_alloc_ctor</code> call. Static <code>@*</code> uniqueness turns single ownership into
   a <strong>capability</strong>: where the checker establishes sole ownership,
   <code>lean_wipe_free_ctor</code> can be emitted with no refcount check and no cold
-  allocator spills (in the cases tested it is; the known gaps are lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a> and
-  <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>). Pairing uniqueness with Lean's planned <strong>stack-allocated objects</strong>
+  allocator spills (in the cases tested it is; the known defects are lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a>, <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>,
+  <a href="https://github.com/posix4e/lean-unique/issues/7">#7</a> and <a href="https://github.com/posix4e/lean-unique/issues/9">#9</a>, fixed in draft pull request posix4e/lean4#2, which is not merged). Pairing uniqueness with Lean's planned <strong>stack-allocated objects</strong>
   goes one step further: secret constructors live strictly in a bounded frame that can be scrubbed
   in one deterministic epilogue sweep, with zero heap lifetime and zero atomic <code>lock</code>
   traffic.</p>
