@@ -82,6 +82,7 @@ plan.</p>
 
 <p class="links">
   <a href="https://github.com/posix4e/lean4/tree/secret-v1">lean4 (secret-v1)</a>
+  <a href="https://github.com/posix4e/lean-bincheck">lean-bincheck</a>
   <a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm">LeanAsm</a>
   <a href="https://github.com/LeanNative/leannative/pull/112">LeanNative PR #112</a>
   <a href="https://posix4e.github.io/growing-verified-systems/">Growing Verified Systems</a>
@@ -122,6 +123,18 @@ plan.</p>
         <code>|t| = 160.02</code>).</td>
     </tr>
     <tr>
+      <td><strong><code>lean-bincheck</code> Post-Link Verifier</strong><br>
+        <a href="https://github.com/posix4e/lean-bincheck">posix4e/lean-bincheck</a></td>
+      <td><span class="tag done">Shipped</span></td>
+      <td>Standalone Lean 4 (<code>#assert_all_axioms</code>) x86-64 ELF &amp; ARM64 Mach-O
+        post-link verifier with Intel DOIT / ARMv8.4 DIT allowlists, 22/22 built-in static
+        self-tests, and passing live <strong>Linux x86-64 Valgrind <code>ctgrind</code> +
+        Stack/Heap Sentinel CI</strong> (zero false-clean disagreements; catches DSE wipes &amp;
+        stack spills Valgrind misses) alongside native <strong>macOS Apple Silicon
+        <code>dudect</code> (<code>PSTATE.DIT</code>) &amp; Sentinel</strong> 3-oracle
+        self-verification.</td>
+    </tr>
+    <tr>
       <td><strong><code>LeanNative</code> Journeys &amp; <code>journey-qa</code></strong><br>
         <a href="https://github.com/LeanNative/leannative/pull/112">PR #112</a></td>
       <td><span class="tag done">Shipped</span></td>
@@ -144,12 +157,13 @@ plan.</p>
   </tbody>
 </table>
 
-<h2>2. Standalone <code>lean-bincheck</code>: Two-Tier App Gate &amp; 3-Oracle Self-Verification</h2>
+<h2>2. Standalone <a href="https://github.com/posix4e/lean-bincheck"><code>lean-bincheck</code></a>: Two-Tier App Gate &amp; 3-Oracle Self-Verification</h2>
 <p>Rather than pushing binary lifting into <code>lean4</code> or making every application repository
 maintain brittle Valgrind and bare-metal timing rigs, post-link verification splits cleanly across
 <strong>two levels</strong>: applications run <code>@[secret]</code>/<code>@*</code> plus standalone
-<code>lean-bincheck</code>, while dynamic tools move one level up as meta-oracles validating
-<code>lean-bincheck</code> itself.</p>
+<a href="https://github.com/posix4e/lean-bincheck"><code>lean-bincheck</code></a> (now live with
+passing Linux Valgrind <code>ctgrind</code> + macOS Apple Silicon 3-oracle CI), while dynamic tools
+move one level up as meta-oracles validating <code>lean-bincheck</code> itself.</p>
 
 <h3>What Applications Run (Zero Per-App Valgrind or <code>dudect</code> Required)</h3>
 <table>
@@ -229,15 +243,16 @@ workbench.</p>
         spills across all curve routines.</td>
     </tr>
     <tr>
-      <td><strong>Standalone <code>lean-bincheck</code> (2-Tier App Gate + 3-Oracle CI)</strong></td>
+      <td><strong>Wire Standalone <a href="https://github.com/posix4e/lean-bincheck"><code>lean-bincheck</code></a> into Downstream App CI</strong></td>
       <td><span class="tag next">Next</span></td>
       <td>Pair compiler-emitted <code>.secret.json</code> manifests (or non-allocated
         <code>.note.lean.secret</code> ELF/Mach-O sections) with standalone
-        <code>lean-bincheck</code> across <code>LeanNative</code> (<code>verify-app</code>,
-        <code>verify-ipa</code>) and <code>silo-os</code>. Enforces Tier 1 Intel DOIT / ARMv8.4 DIT
-        allowlists, spill/DSE-wipe checks, and <code>-DNDEBUG</code> hygiene in seconds per PR
-        (with Tier 2 opt-in kernel equivalence proofs), self-tested by the 3-oracle Valgrind,
-        per-stepping <code>dudect</code>, and stack/heap sentinel suite.</td>
+        <a href="https://github.com/posix4e/lean-bincheck"><code>posix4e/lean-bincheck</code></a>
+        across <code>LeanNative</code> (<code>verify-app</code>, <code>verify-ipa</code>) and
+        <code>silo-os</code>. Enforces Tier 1 Intel DOIT / ARMv8.4 DIT allowlists, spill/DSE-wipe
+        checks, and <code>-DNDEBUG</code> hygiene in seconds per PR (with Tier 2 opt-in kernel
+        equivalence proofs), backed by <code>lean-bincheck</code>'s passing live Linux Valgrind +
+        macOS Apple Silicon 3-oracle CI.</td>
     </tr>
     <tr>
       <td><strong>ARM64 Mach-O Lifting + <code>PSTATE.DIT</code></strong></td>
@@ -330,6 +345,8 @@ gap all the way to silicon:</p>
 <ul>
   <li><a href="https://github.com/posix4e/lean4/tree/secret-v1"><code>posix4e/lean4</code> &mdash; <code>secret-v1</code> branch</a>
     (<code>@[secret]</code> layered on <code>uniqueness-v2</code>).</li>
+  <li><a href="https://github.com/posix4e/lean-bincheck"><code>posix4e/lean-bincheck</code></a>
+    (standalone x86-64 ELF &amp; ARM64 Mach-O DOIT/DIT binary verifier with passing live Linux Valgrind + macOS Apple Silicon 3-oracle CI).</li>
   <li><a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm"><code>winnowwallet/winnow-lean</code> &mdash; <code>LeanAsm</code></a>
     (<code>Lean &rarr; C &rarr; Asm &rarr; Lean</code> lifter, secrecy auditor, and <code>dudect</code> harness).</li>
   <li><a href="https://github.com/LeanNative/leannative/pull/112"><code>LeanNative/leannative</code> PR #112</a>
