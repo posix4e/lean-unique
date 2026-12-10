@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Roadmap: Uniqueness, Binary Secrecy, Verified UI, and Lean FRO Y4-1 (2027)</title>
+<title>Roadmap: Uniqueness, Binary Secrecy, UI Journeys, and Lean FRO Y4-1 (2027)</title>
 <meta name="description" content="Canonical cross-project roadmap linking uniqueness-v2, secret-v1, LeanAsm binary lifting, LeanNative journeys and workbench, Vouch, and the Lean FRO Year 4 Part 1 compiler roadmap.">
 <style>
   :root {
@@ -74,11 +74,11 @@
 </nav>
 
 <h1>Cross-Project Roadmap</h1>
-<p class="lede">An evidence-first roadmap connecting compiler-checked uniqueness (<code>@*</code>),
-deterministic secret zeroization (<code>@[secret]</code>), standalone post-link binary verification
-(<code>lean-bincheck</code> &amp; <code>LeanAsm</code>), verified native UI journeys
+<p class="lede">A roadmap connecting compiler-checked uniqueness (<code>@*</code>),
+secret zeroization (<code>@[secret]</code>), post-link binary checking
+(<code>lean-bincheck</code> &amp; <code>LeanAsm</code>), native UI journeys
 (<code>LeanNative</code> and <code>Vouch</code>), and the Lean FRO Year 4 &ndash; Part 1 compiler
-plan.</p>
+plan. Section 1 lists what is built and its known gaps; the rest is planned.</p>
 
 <p class="links">
   <a href="https://github.com/posix4e/lean4/tree/secret-v1">lean4 (secret-v1)</a>
@@ -86,132 +86,167 @@ plan.</p>
   <a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm">LeanAsm</a>
   <a href="https://github.com/LeanNative/leannative/pull/112">LeanNative PR #112</a>
   <a href="https://posix4e.github.io/growing-verified-systems/">Growing Verified Systems</a>
-  <a href="./inspector.html">Workbench Preview</a>
+  <a href="./inspector.html">Workbench Mock-up</a>
 </p>
 
-<h2>1. Shipped &amp; Verified Today</h2>
-<p>Every item below is built, measured, and reproduced on current branches rather than projected.</p>
+<h2>1. What Is Built Today, and Its Known Gaps</h2>
+<p>Each row says what exists on current branches and what is known to be wrong or missing, with the
+tracking issue. Nothing in this table is presented as verified: every row has open issues, and
+several have open soundness issues.</p>
 
 <table>
   <thead>
-    <tr><th>Layer</th><th>Status</th><th>Verified Evidence</th></tr>
+    <tr><th>Layer</th><th>Status</th><th>What is built</th><th>Known gaps</th></tr>
   </thead>
   <tbody>
     <tr>
       <td><strong><code>uniqueness-v2</code> &amp; <code>secret-v1</code></strong><br>
         <a href="https://github.com/posix4e/lean4/tree/secret-v1">posix4e/lean4</a></td>
-      <td><span class="tag done">Shipped</span></td>
-      <td><strong>8,655 / 8,655</strong> stage-1 targets built cleanly; <strong>1,371 / 1,371</strong>
-        unannotated standard-library C modules match stage 0 byte for byte; 30,000 generated
-        programs with zero uncaught run-time markers; <code>@[secret]</code> forbids shared RC
-        secrets (<code>m_rc &gt; 1</code>), elides <code>isShared</code> and cold allocation spills,
-        emits unconditional <code>lean_wipe_free_ctor</code> surviving <code>-O3</code> DSE, and
-        attaches <code>LEAN_SECRET_FN_ATTR</code> (<a href="./secret.html">details</a>).</td>
+      <td><span class="tag next">Built</span></td>
+      <td>The uniqueness checker rejects sharing a <code>@[secret]</code> value; in the cases
+        tested, drops of a whole owned secret emit <code>lean_wipe_free_ctor</code>, in-place
+        updates elide <code>isShared</code> and the cold allocation path, and
+        <code>LEAN_SECRET_FN_ATTR</code> is attached (<a href="./secret.html">details</a>).
+        30,000 generated programs ran with zero uncaught run-time markers. The author's
+        measurements, not re-measured: 8,655 / 8,655 stage-1 targets built and 1,371 / 1,371
+        unannotated standard-library C modules matched stage 0 byte for byte. 5,138 of 5,140
+        tests pass locally.</td>
+      <td><code>@pub</code> on a result is not checked, and a function that is not
+        <code>@[secret]</code> can branch on a field of a secret
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a>). Projecting a field out of a unique secret pair emits
+        <code>lean_inc_ref</code> and frees the sibling without wiping
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>). The design note describes things the code does not have, and
+        the fork has no CI (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/3">#3</a>).</td>
     </tr>
     <tr>
       <td><strong><code>LeanAsm</code> Binary Lifting</strong><br>
         <a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm">winnow-lean</a></td>
-      <td><span class="tag done">Shipped</span></td>
-      <td><strong>501 / 501</strong> Lake jobs green; <strong>80</strong> lifted x86-64 ELF
-        binary records (<code>machine-checked</code>, including whole-function <code>Fe.add</code>/<code>Fe.sub</code>
-        and 17-cut <code>-O3</code> 1,027-instruction <code>Fe.mul</code> equivalence, 75 kernel
-        theorems, 20.8M hardware checks); <code>secrecy-audit</code> 27/27 <code>[ct]</code>
-        <code>CLEAN</code> &amp; 3/3 <code>[control]</code> <code>LEAK</code>; <code>tdx2</code>
-        Intel Xeon Gold 6526Y <strong>28-binary <code>dudect</code></strong> silicon validation
-        (24/24 CT bounded <code>max |t| = 3.84 &lt; 4.50</code>; 4/4 negative controls
-        <code>|t| = 19.65..169.36</code>, including <code>SecpCt.Fe.same</code> at
-        <code>|t| = 160.02</code>).</td>
+      <td><span class="tag next">Built</span></td>
+      <td>Lifted x86-64 ELF binary records with kernel-checked theorems about the lifted code. An
+        abstract-interpretation secrecy checker reports 27/27 <code>[ct]</code> entrypoints clean on the build with vectorization disabled (15 clean and 12 incomplete on the attested image)
+        and flags 3/3 <code>[control]</code> functions. <code>dudect</code> timing measured on
+        <code>tdx2</code> (Intel Xeon Gold 6526Y): 132/132 constant-time targets below the
+        threshold with max <code>|t|</code> = 2.79 &lt; 4.50, negative controls
+        <code>|t|</code> = 7.88..477.99; the raw data is not yet in the repository.</td>
+      <td>The secrecy checker has no soundness theorem and reports clean on five small programs
+        that branch on a secret (winnow-lean <a href="https://github.com/winnowwallet/winnow-lean/issues/159">#159</a>). The Stage-2 round-trip theorems
+        are about Lean text reconstructed by a trusted Python script (<a href="https://github.com/winnowwallet/winnow-lean/issues/163">#163</a>). The
+        <code>Fe.mul</code> 17-cut equivalence and the count of 75 kernel theorems are not
+        supported as stated (<a href="https://github.com/winnowwallet/winnow-lean/issues/164">#164</a>). The timing numbers cannot be reproduced from the
+        repository and earlier pages disagreed (<a href="https://github.com/winnowwallet/winnow-lean/issues/165">#165</a>). <code>secrecy-audit</code>
+        cannot fail and its function list does not match the paper's (<a href="https://github.com/winnowwallet/winnow-lean/issues/166">#166</a>).
+        <code>LeanAsm</code> cannot be built or its lift certificates checked from a clone, and
+        the branch has no CI (<a href="https://github.com/winnowwallet/winnow-lean/issues/167">#167</a>).</td>
     </tr>
     <tr>
-      <td><strong><code>lean-bincheck</code> Post-Link Verifier</strong><br>
+      <td><strong><code>lean-bincheck</code> Post-Link Linter</strong><br>
         <a href="https://github.com/posix4e/lean-bincheck">posix4e/lean-bincheck</a></td>
-      <td><span class="tag done">Shipped</span></td>
-      <td>Standalone Lean 4 (<code>#assert_all_axioms</code>) x86-64 ELF &amp; ARM64 Mach-O
-        post-link verifier with Intel DOIT / ARMv8.4 DIT allowlists, 22/22 built-in static
-        self-tests, and passing live <strong>Linux x86-64 Valgrind <code>ctgrind</code> +
-        Stack/Heap Sentinel CI</strong> (zero false-clean disagreements; catches DSE wipes &amp;
-        stack spills Valgrind misses) alongside native <strong>macOS Apple Silicon
-        <code>dudect</code> (<code>PSTATE.DIT</code>) &amp; Sentinel</strong> 3-oracle
-        self-verification.</td>
+      <td><span class="tag next">Early</span></td>
+      <td>One commit (2026-12-10): an early, unproved linter over <code>objdump -d</code> text,
+        with a small hand-written corpus checked against Valgrind and a stack/heap sentinel probe
+        in Linux CI. The two-tier gate and three-oracle scheme in section 2 are a design, partly
+        implemented.</td>
+      <td>It is not a lift into Lean and has no decoder. It reports CLEAN on four functions that
+        branch on a secret; Valgrind catches cases it misses (lean-bincheck <a href="https://github.com/posix4e/lean-bincheck/issues/1">#1</a>).
+        Its non-interference theorem is against a model defined from the checker's own abstract
+        state (lean-bincheck <a href="https://github.com/posix4e/lean-bincheck/issues/2">#2</a>). ARM64 Mach-O is untested in CI, the
+        <code>dudect</code> oracle is not run in CI, and the manifest is hand-written.</td>
     </tr>
     <tr>
       <td><strong><code>LeanNative</code> Journeys &amp; <code>journey-qa</code></strong><br>
         <a href="https://github.com/LeanNative/leannative/pull/112">PR #112</a></td>
-      <td><span class="tag done">Shipped</span></td>
+      <td><span class="tag next">Open PR</span></td>
       <td>Visible-English VoiceOver accessibility labels, hybrid inline English + Visible-English
         DSL journeys, <code>--spec</code> living specifications, and <code>journey-qa</code>
-        auditing <code>English &harr; DSL trace &harr; Simulator PNGs &amp; MP4 video</code> with
-        mandatory sabotaged negative controls so a passing UI test cannot go green silently.</td>
+        comparing <code>English &harr; DSL trace &harr; Simulator PNGs &amp; MP4 video</code>, with
+        sabotaged negative controls.</td>
+      <td>With the default heuristic backend, <code>journey-qa</code> passes checkpoints rewritten
+        to be false; the image/video side only runs with an external model configured
+        (leannative <a href="https://github.com/LeanNative/leannative/issues/113">#113</a>).</td>
     </tr>
     <tr>
       <td><strong>Outside-In 5-Seam <code>Vouch</code></strong><br>
         <a href="https://posix4e.github.io/growing-verified-systems/">growing-verified-systems</a></td>
-      <td><span class="tag done">Shipped</span></td>
+      <td><span class="tag next">Built</span></td>
       <td>Rebuilt outside-in across five explicit TCB seams (<code>VouchCore</code>,
         <code>VouchCosigner</code>, <code>VouchApp</code>, <code>VouchOracle</code>,
-        <code>VouchJourneys</code>), 100% <code>leancov</code> source branch coverage across
-        <code>ite</code>/<code>match</code> in <code>Vouch.Policy.step</code>, and
-        <strong>21,418</strong> <code>vouch-fuzz</code> differential steps against
-        <code>VouchOracle</code> with 6/6 AST mutants killed.</td>
+        <code>VouchJourneys</code>), with <code>vouch-fuzz</code> running 21,418 differential
+        steps against <code>VouchOracle</code>. <code>leancov</code> branch coverage and mutation
+        testing are planned; neither exists in the repository or its CI.</td>
+      <td>Any client can reset the co-signer's caps with <code>configure</code>
+        (growing-verified-systems <a href="https://github.com/posix4e/growing-verified-systems/issues/3">#3</a>).
+        <code>cosigner_cmd_requires_biometric</code> and <code>reachable_spends_safe</code> prove
+        less than the text says (<a href="https://github.com/posix4e/growing-verified-systems/issues/4">#4</a>). The axiom gate and <code>check-core</code> are
+        evadable (<a href="https://github.com/posix4e/growing-verified-systems/issues/5">#5</a>). <code>VouchOracle</code> copies the core's logic, and the
+        fuzzer runs a fixed seed, the same 21,418 steps each run (<a href="https://github.com/posix4e/growing-verified-systems/issues/6">#6</a>). The approval
+        "HMAC-SHA256" tag is an unkeyed display hash (<a href="https://github.com/posix4e/growing-verified-systems/issues/7">#7</a>). The book's roadmap and
+        README describe planned tools as existing (<a href="https://github.com/posix4e/growing-verified-systems/issues/8">#8</a>).</td>
     </tr>
   </tbody>
 </table>
+<p>The claims on these pages themselves are tracked in lean-unique <a href="https://github.com/posix4e/lean-unique/issues/4">#4</a>.</p>
 
-<h2>2. Standalone <a href="https://github.com/posix4e/lean-bincheck"><code>lean-bincheck</code></a>: Two-Tier App Gate &amp; 3-Oracle Self-Verification</h2>
-<p>Rather than pushing binary lifting into <code>lean4</code> or making every application repository
-maintain brittle Valgrind and bare-metal timing rigs, post-link verification splits cleanly across
-<strong>two levels</strong>: applications run <code>@[secret]</code>/<code>@*</code> plus standalone
-<a href="https://github.com/posix4e/lean-bincheck"><code>lean-bincheck</code></a> (now live with
-passing Linux Valgrind <code>ctgrind</code> + macOS Apple Silicon 3-oracle CI), while dynamic tools
-move one level up as meta-oracles validating <code>lean-bincheck</code> itself.</p>
+<h2>2. Standalone <a href="https://github.com/posix4e/lean-bincheck"><code>lean-bincheck</code></a>: What Exists and the Design</h2>
+<p><strong>What exists.</strong>
+<a href="https://github.com/posix4e/lean-bincheck"><code>lean-bincheck</code></a> is an early,
+unproved linter over <code>objdump -d</code> text. A small hand-written corpus is checked against
+Valgrind and a stack/heap sentinel probe in its Linux CI. It is not a lift into Lean, has no
+decoder, reads a hand-written manifest, and reports CLEAN on four functions that branch on a
+secret (lean-bincheck <a href="https://github.com/posix4e/lean-bincheck/issues/1">#1</a>); Valgrind catches cases it misses.</p>
+<p><strong>The design.</strong> Rather than pushing binary lifting into <code>lean4</code> or making
+every application repository maintain Valgrind and bare-metal timing rigs, post-link checking
+would split across <strong>two levels</strong>: applications run
+<code>@[secret]</code>/<code>@*</code> plus <code>lean-bincheck</code>, while dynamic tools move
+one level up as oracles testing <code>lean-bincheck</code> itself. The rest of this section
+describes that design; it is partly implemented, and no application runs it yet.</p>
 
-<h3>What Applications Run (Zero Per-App Valgrind or <code>dudect</code> Required)</h3>
+<h3>What Applications Would Run</h3>
 <table>
   <thead>
-    <tr><th>App Gate Tier</th><th>Cadence</th><th>Checks Enforced via <code>.secret.json</code></th></tr>
+    <tr><th>App Gate Tier</th><th>Cadence</th><th>Checks planned, driven by a compiler-emitted <code>.secret.json</code></th></tr>
   </thead>
   <tbody>
     <tr>
       <td><strong>Tier 1 &mdash; Fast PR Gate</strong></td>
       <td>Every PR (seconds)</td>
-      <td>All-path static lifting (<code>Lean &rarr; C &rarr; Asm &rarr; Lean</code>) over linked
-        x86-64 ELF and iOS/macOS ARM64 Mach-O binaries: enforces the
-        <strong>Intel DOIT / ARMv8.4 DIT opcode allowlist</strong> on <code>.sec</code> operands
+      <td>Over linked x86-64 ELF and iOS/macOS ARM64 Mach-O binaries: enforce the
+        <strong>Intel DOIT / ARMv8.4 DIT opcode allowlist</strong> on secret operands
         (rejecting variable-latency <code>div</code>/<code>idiv</code>/<code>udiv</code>/<code>sdiv</code>,
-        <code>lock</code>/atomics, and SSE/AVX/NEON vector ops), rejects secret-dependent branches
-        and memory addresses (including rare <code>2<sup>&minus;224</sup></code> carry paths),
-        forbids unwiped <code>%rsp</code>/<code>sp</code> stack spills at <code>ret</code>, requires
-        surviving heap zero-stores defeating Clang <code>-O3</code> DSE before <code>free</code>,
-        and catches missing <code>-DNDEBUG</code> assertion inflation. Requires <strong>zero per-app
-        Valgrind or <code>dudect</code></strong>.</td>
+        <code>lock</code>/atomics, and SSE/AVX/NEON vector ops), reject secret-dependent branches
+        and memory addresses, forbid unwiped <code>%rsp</code>/<code>sp</code> stack spills at
+        <code>ret</code>, require heap zero-stores that survive Clang <code>-O3</code> DSE before
+        <code>free</code>, and catch missing <code>-DNDEBUG</code> assertion inflation. No
+        compiler emits <code>.secret.json</code> today, and Mach-O is untested in CI.</td>
     </tr>
     <tr>
       <td><strong>Tier 2 &mdash; Release Equivalence</strong></td>
       <td>Opt-in / Release tags</td>
-      <td>Machine-checked Lean kernel equivalence proofs (<code>LiftedBinary = LeanSpec</code>) over
-        critical cryptographic kernels (as demonstrated on <code>Fe.add</code>, <code>Fe.sub</code>,
-        and 17-cut <code>-O3</code> <code>Fe.mul</code> in <code>LeanAsm</code>) before cutting
-        production mobile releases or attested enclave images.</td>
+      <td>Planned: Lean kernel equivalence proofs (<code>LiftedBinary = LeanSpec</code>) over
+        critical cryptographic kernels before cutting production mobile releases or attested
+        enclave images. <code>lean-bincheck</code> has no lifter; the <code>LeanAsm</code> work
+        this would build on has the gaps listed in section 1.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>What Hardens <code>lean-bincheck</code> Itself (3-Oracle Meta-Verification Suite)</h3>
-<p>Dynamic binary and silicon tests live <strong>solely inside <code>lean-bincheck</code>'s own
-CI</strong> as independent meta-oracles guarding the lifter, taint analyzer, and DOIT/DIT allowlist:</p>
+<h3>What Would Test <code>lean-bincheck</code> Itself (Three-Oracle Design)</h3>
+<p>In the design, dynamic binary and silicon tests live <strong>inside <code>lean-bincheck</code>'s
+own CI</strong> as oracles for the linter and its DOIT/DIT allowlist. The Valgrind and sentinel
+oracles run in Linux CI today over a small hand-written corpus; the <code>dudect</code> oracle is
+not run in CI.</p>
 <ol>
-  <li><strong><code>Valgrind</code> (<code>ctgrind</code>) Mutation Corpus:</strong> Runs
-    <code>lean-bincheck</code> and Valgrind side-by-side across clean and intentionally mutated
-    Lean/C crypto kernels; any case where <code>lean-bincheck = CLEAN</code> &and;
-    <code>Valgrind = LEAK</code> fails <code>lean-bincheck</code>'s CI as a lifter soundness bug.</li>
-  <li><strong>Per-CPU-Stepping <code>dudect</code> Certification:</strong> Measures real cycle
+  <li><strong><code>Valgrind</code> (<code>ctgrind</code>) Corpus:</strong> Runs
+    <code>lean-bincheck</code> and Valgrind side-by-side; a case where
+    <code>lean-bincheck = CLEAN</code> &and; <code>Valgrind = LEAK</code> is meant to fail
+    <code>lean-bincheck</code>'s CI. A mutation corpus is planned.</li>
+  <li><strong>Per-CPU-Stepping <code>dudect</code> (planned in CI):</strong> Measure real cycle
     timing once per target CPU stepping (e.g., Intel Xeon Emerald Rapids and Apple Silicon) to
-    certify the Intel DOIT / ARMv8.4 DIT opcode allowlist on silicon rather than repeating noisy
+    test the Intel DOIT / ARMv8.4 DIT opcode allowlist on silicon rather than repeating noisy
     timing rigs in every app repository.</li>
   <li><strong>Runtime Stack &amp; Heap Sentinel Canary Probe:</strong> Feeds known secret sentinel
     words into clean and mutated binaries and inspects popped stack frames and pre-free heap chunks
-    at <code>ret</code>/<code>free</code>; any surviving sentinel byte on a
-    <code>lean-bincheck = CLEAN</code> binary fails CI immediately.</li>
+    at <code>ret</code>/<code>free</code>; a surviving sentinel byte on a
+    <code>lean-bincheck = CLEAN</code> binary is meant to fail CI.</li>
 </ol>
 
 <div class="callout">
@@ -249,10 +284,10 @@ workbench.</p>
         <code>.note.lean.secret</code> ELF/Mach-O sections) with standalone
         <a href="https://github.com/posix4e/lean-bincheck"><code>posix4e/lean-bincheck</code></a>
         across <code>LeanNative</code> (<code>verify-app</code>, <code>verify-ipa</code>) and
-        <code>silo-os</code>. Enforces Tier 1 Intel DOIT / ARMv8.4 DIT allowlists, spill/DSE-wipe
-        checks, and <code>-DNDEBUG</code> hygiene in seconds per PR (with Tier 2 opt-in kernel
-        equivalence proofs), backed by <code>lean-bincheck</code>'s passing live Linux Valgrind +
-        macOS Apple Silicon 3-oracle CI.</td>
+        <code>silo-os</code>, to enforce Tier 1 Intel DOIT / ARMv8.4 DIT allowlists, spill/DSE-wipe
+        checks, and <code>-DNDEBUG</code> hygiene per PR (with Tier 2 opt-in kernel
+        equivalence proofs). Depends on closing lean-bincheck <a href="https://github.com/posix4e/lean-bincheck/issues/1">#1</a> and <a href="https://github.com/posix4e/lean-bincheck/issues/2">#2</a> and on
+        the compiler emitting the manifest, which it does not yet do.</td>
     </tr>
     <tr>
       <td><strong>ARM64 Mach-O Lifting + <code>PSTATE.DIT</code></strong></td>
@@ -284,9 +319,10 @@ workbench.</p>
       <td><span class="tag next">Next</span></td>
       <td>Ship the unified desktop workbench combining <code>leancov</code> source branch &amp;
         mutant coverage with lifted <code>Lprog</code> taint/stack/heap scrubbing, Intel DOIT /
-        ARMv8.4 DIT opcode allowlist checks, and proved
-        <code>LeanNative.Spec.secret_badge_positive_iff</code> badge truthfulness. Interactive
-        browser preview live now in <a href="./inspector.html"><code>inspector.html</code></a>.</td>
+        ARMv8.4 DIT opcode allowlist checks, and a badge rule that is stated and proved in Lean
+        (no such theorem exists yet; <code>leancov</code> does not exist yet either). A
+        hand-written mock-up of the interface is in
+        <a href="./inspector.html"><code>inspector.html</code></a>.</td>
     </tr>
   </tbody>
 </table>
@@ -315,9 +351,10 @@ implementation slated to begin in early 2027:</p>
   a silent <code>2 &rarr; 1</code> reference-count leak into a compile-time error, and cannot stop
   LLVM from spilling 2 to 32 secret limbs onto the x86-64 stack across a cold
   <code>lean_alloc_ctor</code> call. Static <code>@*</code> uniqueness turns single ownership into
-  a <strong>capability</strong>: <code>m_rc == 1</code> is known statically, so
-  <code>lean_wipe_free_ctor</code> executes unconditionally with zero refcount checks and zero cold
-  allocator spills. Pairing uniqueness with Lean's planned <strong>stack-allocated objects</strong>
+  a <strong>capability</strong>: where the checker establishes sole ownership,
+  <code>lean_wipe_free_ctor</code> can be emitted with no refcount check and no cold
+  allocator spills (in the cases tested it is; the known gaps are lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a> and
+  <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>). Pairing uniqueness with Lean's planned <strong>stack-allocated objects</strong>
   goes one step further: secret constructors live strictly in a bounded frame that can be scrubbed
   in one deterministic epilogue sweep, with zero heap lifetime and zero atomic <code>lock</code>
   traffic.</p>
@@ -329,11 +366,11 @@ gap all the way to silicon:</p>
 <ul>
   <li><strong>Inside <code>lean4</code>:</strong> side-table <code>@*</code> uniqueness and
     <code>@[secret]</code> contracts (kernel types unchanged, 1,371/1,371 unannotated library C
-    files byte-identical), unconditional <code>lean_wipe_free_ctor</code>, hoisted fresh
-    allocations, per-function <code>LEAN_SECRET_FN_ATTR</code>, and a tiny <code>.secret.json</code>
-    symbol manifest.</li>
+    files byte-identical, by the author's measurement), <code>lean_wipe_free_ctor</code> on drops
+    of owned secrets, hoisted fresh allocations, per-function <code>LEAN_SECRET_FN_ATTR</code>,
+    and (planned) a tiny <code>.secret.json</code> symbol manifest.</li>
   <li><strong>Outside <code>lean4</code> (in standalone <code>lean-bincheck</code>,
-    <code>LeanNative</code>, and <code>LeanAsm</code>):</strong> Tier 1 x86-64 ELF and ARM64 Mach-O
+    <code>LeanNative</code>, and <code>LeanAsm</code>; a design, partly implemented):</strong> Tier 1 x86-64 ELF and ARM64 Mach-O
     post-link auditing with Intel DOIT / ARMv8.4 DIT opcode allowlists, Clang <code>-O3</code> DSE
     and <code>%rsp</code> spill checks, Tier 2 opt-in kernel equivalence proofs, <code>lean-bincheck</code>'s
     internal 3-oracle self-test CI (<code>Valgrind</code> mutation corpus, per-CPU-stepping
@@ -346,15 +383,15 @@ gap all the way to silicon:</p>
   <li><a href="https://github.com/posix4e/lean4/tree/secret-v1"><code>posix4e/lean4</code> &mdash; <code>secret-v1</code> branch</a>
     (<code>@[secret]</code> layered on <code>uniqueness-v2</code>).</li>
   <li><a href="https://github.com/posix4e/lean-bincheck"><code>posix4e/lean-bincheck</code></a>
-    (standalone x86-64 ELF &amp; ARM64 Mach-O DOIT/DIT binary verifier with passing live Linux Valgrind + macOS Apple Silicon 3-oracle CI).</li>
+    (an early, unproved linter over <code>objdump -d</code> text, with a small hand-written corpus checked against Valgrind in Linux CI).</li>
   <li><a href="https://github.com/winnowwallet/winnow-lean/tree/asm-lift-secpct/LeanAsm"><code>winnowwallet/winnow-lean</code> &mdash; <code>LeanAsm</code></a>
-    (<code>Lean &rarr; C &rarr; Asm &rarr; Lean</code> lifter, secrecy auditor, and <code>dudect</code> harness).</li>
+    (<code>Lean &rarr; C &rarr; Asm &rarr; Lean</code> lifter, unproved secrecy checker, and <code>dudect</code> harness).</li>
   <li><a href="https://github.com/LeanNative/leannative/pull/112"><code>LeanNative/leannative</code> PR #112</a>
     (Visible-English journeys, <code>--spec</code>, and <code>journey-qa</code>).</li>
   <li><a href="https://posix4e.github.io/growing-verified-systems/">Growing Verified Systems</a>
     (outside-in 5-seam <code>Vouch</code> book and verification artifacts).</li>
   <li><a href="https://lean-lang.org/fro/roadmap/y4-1/">Lean FRO Year 4 &ndash; Part 1 Roadmap (Sept 2026 &ndash; Feb 2027)</a>.</li>
-  <li><a href="./inspector.html">Interactive Unified Workbench Preview</a> &middot;
+  <li><a href="./inspector.html">Workbench mock-up (hand-written examples)</a> &middot;
     <a href="./secret.html">Secrets on top of uniqueness</a> &middot;
     <a href="./silo-os.html">Uniqueness on silo-os</a> &middot;
     <a href="./index.html">Uniqueness overview</a>.</li>

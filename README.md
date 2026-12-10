@@ -25,9 +25,10 @@ with its design note in
 It judges typed code before reference counting is inserted, infers nothing across a declaration,
 and has no rule that tells array slots apart. This repository is the first prototype; its test
 suite and random-program generators are what the second version is tested against. A follow-up
-branch, `secret-v1`, layers `@[secret]` on top of `@*` for constant-time and deterministically
-wiped cryptographic types ([docs/secret.html](docs/secret.html)), paired with an interactive
-binary-secrecy and `leancov` workbench preview ([docs/inspector.html](docs/inspector.html)) and
+branch, `secret-v1`, layers `@[secret]` on top of `@*` for constant-time and wiped
+cryptographic types, with known gaps tracked in #1 and #2
+([docs/secret.html](docs/secret.html)), paired with a hand-written mock-up of a planned
+binary-secrecy and `leancov` workbench ([docs/inspector.html](docs/inspector.html)) and
 the cross-project 2027 roadmap ([docs/roadmap.html](docs/roadmap.html)).
 
 This is a prototype, written to learn what the design costs before the Lean FRO builds the real

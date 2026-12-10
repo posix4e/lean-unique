@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inspector Preview: Binary Secrecy &amp; leancov Workbench — lean-unique</title>
-<meta name="description" content="Interactive static preview of the unified Lean developer workbench: Lean 4 source, stage0 vs. stage1 C diff, lifted x86-64 Lprog scrubber, live register taint, stack/heap heatmap, leancov mutants, and verified UI truthfulness invariants.">
+<meta name="description" content="Interactive static preview of the unified Lean developer workbench: Lean 4 source, stage0 vs. stage1 C diff, lifted x86-64 Lprog scrubber, live register taint, stack/heap heatmap, leancov mutants, and an illustrative badge rule. The traces and numbers are hand-written examples, not tool output.">
 <style>
   :root {
     --bg: #fbfaf7;
@@ -989,14 +989,18 @@
   <header class="hero">
     <div>
       <h1>Unified Lean Developer Workbench Preview</h1>
-      <p class="lede">Interactive preview of the standalone <code>lean-bincheck</code> binary secrecy
-      &amp; <code>leancov</code> inspector: step through eight real lifted symbols (including Intel
+      <p class="lede">Interactive mock-up of a planned <code>lean-bincheck</code> binary secrecy
+      &amp; <code>leancov</code> inspector: step through eight hand-written example traces (including Intel
       DOIT / ARMv8.4 DIT opcode checks and <code>Vouch.Policy.step</code>) across Lean 4 source,
-      <code>stage0</code> vs. <code>stage1</code> C diffs, live register taint, stack/heap wipe
-      heatmaps, and machine-checked UI badge invariants.</p>
+      <code>stage0</code> vs. <code>stage1</code> C diffs, register taint, stack/heap wipe
+      heatmaps, and an illustrative badge rule.</p>
+      <p class="lede"><strong>Everything on this page is illustrative.</strong> The traces, verdicts,
+      <code>|t|</code> values, coverage percentages, mutant counts and fuzz-step counts are written by
+      hand into the page to show the intended interface. They are not output of a tool, and no
+      <code>leancov</code> tool exists yet.</p>
     </div>
     <div class="hero-meta">
-      <span class="meta-pill">8 verified symbols</span>
+      <span class="meta-pill">8 example symbols</span>
       <span class="meta-pill">Intel DOIT / ARMv8.4 DIT allowlist</span>
       <span class="meta-pill">Keys: &larr;/&rarr; step &middot; Space play &middot; H hazard</span>
     </div>
@@ -1005,10 +1009,10 @@
   <section id="invariant-bar" class="invariant-bar" aria-live="polite">
     <div class="inv-top">
       <div class="inv-title-group">
-        <span id="inv-badge" class="badge-verdict ok">VERIFIED GREEN</span>
+        <span id="inv-badge" class="badge-verdict ok">ILLUSTRATIVE</span>
         <span id="inv-doit-pill" class="badge-verdict ok" title="Intel DOIT (x86-64) / ARMv8.4 DIT (ARM64) Opcode Allowlist">DOIT/DIT: DOIT-safe</span>
         <span class="inv-theorem">
-          <code>LeanNative.Spec.secret_badge_positive_iff</code>:
+          Illustrative badge rule, not a theorem:
           <code>secrecy == CLEAN &and; doitAllowed &and; negControlsTripped &and; |t| &lt; 4.50 &and; cov == 100% &and; mutants == 0</code>
         </span>
       </div>
@@ -1019,15 +1023,15 @@
     </div>
     <div id="inv-clauses" class="inv-clauses"></div>
     <div class="meta-oracle-note">
-      <strong>App Gate vs. Meta-Oracles (<code>lean-bincheck</code>):</strong>
-      Apps run <code>@[secret]</code>/<code>@*</code> + standalone <code>lean-bincheck</code>
+      <strong>App Gate vs. Meta-Oracles (<code>lean-bincheck</code>), a design, partly implemented:</strong>
+      Apps would run <code>@[secret]</code>/<code>@*</code> + standalone <code>lean-bincheck</code>
       (Tier 1 fast PR gate: Intel DOIT / ARMv8.4 DIT opcode allowlist rejecting
       <code>div</code>/<code>lock</code>/<code>xmm</code> on <code>.sec</code> operands,
       branch/address taint, <code>%rsp</code> spills, and <code>-O3</code> DSE wipe stores;
-      Tier 2 opt-in release kernel equivalence proofs) with <strong>zero per-app Valgrind or
-      <code>dudect</code> required</strong>. <code>Valgrind</code> (mutation corpus), per-CPU-stepping
-      <code>dudect</code>, and runtime stack/heap sentinel probes run one level up as
-      <strong>meta-oracles validating the <code>Lean &rarr; C &rarr; Asm &rarr; Lean</code> lifter
+      Tier 2 opt-in release kernel equivalence proofs) with no per-app Valgrind or
+      <code>dudect</code>. <code>Valgrind</code>, per-CPU-stepping
+      <code>dudect</code>, and runtime stack/heap sentinel probes would run one level up as
+      <strong>oracles testing <code>lean-bincheck</code>
       itself</strong> (hardware-only residual: <code>DOITM</code>/<code>PSTATE.DIT</code> drop,
       GoFetch/DMP, Hertzbleed).
     </div>
@@ -1125,10 +1129,9 @@
   </div>
 
   <footer>
-    <span>100% static preview (zero external dependencies). Data from <code>secret-v1</code>,
-      standalone <code>lean-bincheck</code> (Intel DOIT / ARMv8.4 DIT allowlist),
-      <code>LeanAsm</code> (501/501 jobs, 80 lifted records), <code>tdx2</code> Xeon 6526Y
-      <code>dudect</code> meta-oracle, and <code>Vouch</code> (21,418 fuzz steps).</span>
+    <span>Static page with no external dependencies. The traces and numbers on this page are
+      written by hand into the page to show the intended interface, and are not output of a
+      tool.</span>
     <span><a href="./secret.html">Read the @[secret] write-up</a> &middot;
       <a href="./roadmap.html">View the 2027 roadmap</a></span>
   </footer>
@@ -1695,7 +1698,7 @@
         { num: 1, kind: "add", text: "+ LEAN_SECRET_FN_ATTR /* no-sse,no-mmx; zero_call_used_regs(\"used\") */" },
         { num: 2, kind: "ctx", text: "lean_object* l_feAddInPlace(b_lean_obj_arg a, lean_object* b) {" },
         { num: 3, kind: "del", text: "- if (!lean_is_exclusive(b)) { lean_dec_ref(b); b = lean_alloc_ctor(0,0,32); }" },
-        { num: 4, kind: "add", text: "+ /* @* proved m_rc == 1: isShared + cold alloc elided completely */" },
+        { num: 4, kind: "add", text: "+ /* @* owner, m_rc == 1 expected: isShared + cold alloc elided */" },
         { num: 5, kind: "ctx", text: "  uint64_t r0, r1, r2, r3; /* branchless 256-bit mod-p add */" },
         { num: 6, kind: "add", text: "+ lean_ctor_set_uint64(b, 0,  r0);" },
         { num: 7, kind: "add", text: "+ lean_ctor_set_uint64(b, 8,  r1);" },
@@ -1784,9 +1787,9 @@
         {
           addr: "0x181", insn: "retq", tag: "CLEAN", tagKind: "ok",
           leanLine: 9, cLine: 10,
-          note: "VERIFIED CLEAN: 126 insns, 0 SSE, 0 isShared, 0 lock, 0 stack spills, 8 epilogue cleared GPRs, tdx2 dudect |t| = 1.82.",
+          note: "EXAMPLE VERDICT CLEAN: 126 insns, 0 SSE, 0 isShared, 0 lock, 0 stack spills, 8 epilogue cleared GPRs, tdx2 dudect |t| = 1.82.",
           regs: mkRegs({ "%rdi": { state: "Cleared", val: "0x0" }, "%rsi": { state: "Cleared", val: "0x0" }, "%rax": { state: "ObjPtr", val: "Fe* b (ret)" }, "%rcx": { state: "Cleared", val: "0x0" }, "%rdx": { state: "Cleared", val: "0x0" }, "ZF/CF": { state: "Cleared", val: "clean" } }),
-          extraRegs: "All registers & stack slots verified clean at retq.",
+          extraRegs: "All registers & stack slots shown clean at retq.",
           extraRegsOk: true,
           stack: mkStack(),
           heap: mkHeap({ "+8": { state: "Sec", label: "r0 (returned)" }, "+16": { state: "Sec", label: "r1 (returned)" }, "+24": { state: "Sec", label: "r2 (returned)" }, "+32": { state: "Sec", label: "r3 (returned)" } })
@@ -1903,7 +1906,7 @@
         {
           addr: "0x88", insn: "popq %rbx; popq %r13; popq %r14; retq", tag: "CLEAN", tagKind: "ok",
           leanLine: 7, cLine: 11,
-          note: "VERIFIED CLEAN: 51 insns, 0 SSE (was INCOMPLETE(SSE)), 0 stack spills (was 3), tdx2 dudect |t| = 2.41.",
+          note: "EXAMPLE VERDICT CLEAN: 51 insns, 0 SSE (was INCOMPLETE(SSE)), 0 stack spills (was 3), tdx2 dudect |t| = 2.41.",
           regs: mkRegs({ "%rdi": { state: "Cleared", val: "0x0" }, "%rsi": { state: "Cleared", val: "0x0" }, "%rax": { state: "ObjPtr", val: "Fe* r (ret)" }, "%rcx": { state: "Cleared", val: "0x0" }, "%rdx": { state: "Cleared", val: "0x0" }, "ZF/CF": { state: "Cleared", val: "clean" } }),
           extraRegs: "Audit status: CLEAN.",
           extraRegsOk: true,
@@ -1934,12 +1937,12 @@
         covPass: true,
         mutants: 0
       },
-      leanSub: "Owned @* Fe consumed & unconditionally wiped",
+      leanSub: "Owned @* Fe consumed & wiped",
       leanLines: [
         { num: 1, text: "@[secret]" },
         { num: 2, text: "def feConsumeWipe (x : @* Fe) : UInt64 :=" },
         { num: 3, text: "  let s := x.a0 + x.a1 + x.a2 + x.a3" },
-        { num: 4, text: "  -- @* x goes out of scope: m_rc == 1 proved" },
+        { num: 4, text: "  -- @* x goes out of scope: sole owner" },
         { num: 5, text: "  -- compiler lowers drop to lean_wipe_free_ctor" },
         { num: 6, text: "  declassify% \"sum\" s" }
       ],
@@ -2053,7 +2056,7 @@
       verdictKind: "accent",
       sidebarSub: "100% branch cov · CC 6 / Cog 9 / CRAP 6.0 · 21,418 fuzz steps",
       chips: ["100% branch cov", "CC 6 · Cog 9", "CRAP 6.0", "21,418 fuzz steps"],
-      summary: "Source-level leancov lens over Vouch's spending-policy state machine across all ite/match arms. Cross-checked across 21,418 vouch-fuzz differential steps against VouchOracle with 6/6 AST mutants killed. Toggle the surviving mutant switch below to see CRAP and secret_badge_positive_iff react live.",
+      summary: "Source-level leancov lens over Vouch's spending-policy state machine across all ite/match arms. Cross-checked across 21,418 vouch-fuzz differential steps against VouchOracle with 6/6 AST mutants killed. Toggle the surviving mutant switch below to see CRAP and the illustrative badge rule react live.",
       invariant: {
         secrecyVal: "CLEAN (pure policy)",
         secrecyPass: true,
@@ -2305,7 +2308,7 @@
 
     if (allPass) {
       badge.className = "badge-verdict ok";
-      badge.textContent = "VERIFIED GREEN";
+      badge.textContent = "ILLUSTRATIVE";
     } else if (!negOk && inv.secrecyPass && inv.doitPass && inv.dudectPass && inv.covPass && mutOk) {
       badge.className = "badge-verdict err";
       badge.textContent = "BLOCKED RED — NEGATIVE CONTROL DISABLED";
