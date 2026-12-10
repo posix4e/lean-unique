@@ -269,7 +269,42 @@ code. I have not checked these differences against the thesis line by line.
 not applied automatically here, because its mark stays on the object for good and a value that
 was `@*` for part of its life may later be shared legitimately.
 
-## 8. Reproducing
+## 8. What removing the run-time check *is* for: secrets (`@[secret]` on `@*`)
+
+On ordinary arrays, eliding `!lean_is_exclusive` buys single-digit percent at best. On
+cryptographic values (Winnow and Silo's `SecpCt` curve code), reference counting fails in a
+different way: `lean_dec_ref` frees only when `m_rc` reaches zero (so an accidental second
+reference silently defers wiping), the cold `!lean_is_exclusive(b)` allocation branch spills 2 to
+32 secret limbs onto the System V x86-64 stack across `lean_alloc_ctor` and emits 125 `lock`
+decrements, and Clang `-O3` dead-store elimination deletes plain `memset` before `free`.
+
+Branch `secret-v1` layers `@[secret]` on top of `uniqueness-v2` without burdening plain `@*`:
+
+```lean
+@[secret]
+structure Fe where
+  a0 : UInt64
+  a1 : UInt64
+  a2 : UInt64
+  a3 : UInt64
+
+@[secret] def feAddInPlace (a : @& Fe) (b : @* Fe) : @* Fe := ...  -- 0 branches, 0 calls, 0 spills
+@[secret] def feMul (a b : @& Fe) : @* Fe := ...                   -- alloc hoisted before limb loads
+@[secret] def feSqr (a : @& Fe) : @* Fe := feMul a a               -- lends `a` twice: 0 inc, 0 dec
+
+@[secret] def badShared (x : Fe) : UInt64 := x.a0
+-- error: parameter `x` of `@[secret]` type `Fe` in `badShared` must be marked `@*` (unique owner)
+-- or `@&` (non-escaping borrow); shared reference-counted `@[secret]` values are forbidden
+```
+
+Because `m_rc > 1` is forbidden on `@[secret]` heap objects, every drop unconditionally calls
+`lean_wipe_free_ctor` (`memzero_explicit` + `lean_free_small_object` with zero refcount checks),
+in-place `reset`/`reuse` elides `isShared` and its cold allocation path completely, and
+`LEAN_SECRET_FN_ATTR` sets per-function `no-sse,no-mmx` / `+nofp+nosimd` and
+`zero_call_used_regs("used")`. Full examples and x86-64 `-O3` assembly measurements are on the
+[secrets page](docs/secret.html).
+
+## 9. Reproducing
 
 ```sh
 git clone -b uniqueness-v2 https://github.com/posix4e/lean4 && cd lean4

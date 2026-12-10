@@ -24,7 +24,9 @@ with its design note in
 [`doc/dev/uniqueness.md`](https://github.com/posix4e/lean4/blob/uniqueness-v2/doc/dev/uniqueness.md).
 It judges typed code before reference counting is inserted, infers nothing across a declaration,
 and has no rule that tells array slots apart. This repository is the first prototype; its test
-suite and random-program generators are what the second version is tested against.
+suite and random-program generators are what the second version is tested against. A follow-up
+branch, `secret-v1`, layers `@[secret]` on top of `@*` for constant-time and deterministically
+wiped cryptographic types ([docs/secret.html](docs/secret.html)).
 
 This is a prototype, written to learn what the design costs before the Lean FRO builds the real
 thing ("uniqueness annotations" are on its

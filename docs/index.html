@@ -74,6 +74,8 @@ def twice (b : @* ByteArray) : ByteArray × ByteArray := (b.put 1, b.put 2)
   <a href="https://github.com/posix4e/lean4/blob/uniqueness-v2/doc/dev/uniqueness.md">Design note</a>
   <a href="https://github.com/posix4e/lean-unique/blob/v2-docs/WRITEUP.md">What it found</a>
   <a href="https://github.com/posix4e/lean4/blob/uniqueness-pr/tests/elab/unique_example.lean">One example, start to finish</a>
+  <a href="./silo-os.html">On silo-os</a>
+  <a href="./secret.html">Secrets on top of @*</a>
 </p>
 
 <h2>Why</h2>
@@ -169,6 +171,12 @@ executables and its proofs) built unchanged, and its tests pass. It also found a
 check that no test had. Handing a buffer to a device instead of copying it was tried on the same
 package: misuse is refused at compile time, and it saved 5 to 13% of cycles per packet on a
 send, next to 42 to 46% from tidying that needs no annotation.</p>
+<p>A separate branch, <a href="./secret.html"><code>secret-v1</code></a>, layers
+<code>@[secret]</code> on top of <code>@*</code> for Winnow and Silo's curve code: where removing
+run-time exclusivity checks buys little for array speed, requiring <code>@*</code> ownership and
+<code>@&amp;</code> lending on secret types (forbidding reference-counted sharing) makes
+<code>memzero_explicit</code> on drop unconditional and removes the shared allocation path that
+spills secret limbs onto the x86-64 stack.</p>
 
 <h2>What is open</h2>
 <ul>
