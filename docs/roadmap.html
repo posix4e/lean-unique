@@ -75,9 +75,10 @@
 
 <h1>Cross-Project Roadmap</h1>
 <p class="lede">An evidence-first roadmap connecting compiler-checked uniqueness (<code>@*</code>),
-deterministic secret zeroization (<code>@[secret]</code>), post-link binary lifting
-(<code>LeanAsm</code>), verified native UI journeys (<code>LeanNative</code> and <code>Vouch</code>),
-and the Lean FRO Year 4 &ndash; Part 1 compiler plan.</p>
+deterministic secret zeroization (<code>@[secret]</code>), standalone post-link binary verification
+(<code>lean-bincheck</code> &amp; <code>LeanAsm</code>), verified native UI journeys
+(<code>LeanNative</code> and <code>Vouch</code>), and the Lean FRO Year 4 &ndash; Part 1 compiler
+plan.</p>
 
 <p class="links">
   <a href="https://github.com/posix4e/lean4/tree/secret-v1">lean4 (secret-v1)</a>
@@ -143,9 +144,75 @@ and the Lean FRO Year 4 &ndash; Part 1 compiler plan.</p>
   </tbody>
 </table>
 
-<h2>2. Near-Term Next Steps</h2>
+<h2>2. Standalone <code>lean-bincheck</code>: Two-Tier App Gate &amp; 3-Oracle Self-Verification</h2>
+<p>Rather than pushing binary lifting into <code>lean4</code> or making every application repository
+maintain brittle Valgrind and bare-metal timing rigs, post-link verification splits cleanly across
+<strong>two levels</strong>: applications run <code>@[secret]</code>/<code>@*</code> plus standalone
+<code>lean-bincheck</code>, while dynamic tools move one level up as meta-oracles validating
+<code>lean-bincheck</code> itself.</p>
+
+<h3>What Applications Run (Zero Per-App Valgrind or <code>dudect</code> Required)</h3>
+<table>
+  <thead>
+    <tr><th>App Gate Tier</th><th>Cadence</th><th>Checks Enforced via <code>.secret.json</code></th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Tier 1 &mdash; Fast PR Gate</strong></td>
+      <td>Every PR (seconds)</td>
+      <td>All-path static lifting (<code>Lean &rarr; C &rarr; Asm &rarr; Lean</code>) over linked
+        x86-64 ELF and iOS/macOS ARM64 Mach-O binaries: enforces the
+        <strong>Intel DOIT / ARMv8.4 DIT opcode allowlist</strong> on <code>.sec</code> operands
+        (rejecting variable-latency <code>div</code>/<code>idiv</code>/<code>udiv</code>/<code>sdiv</code>,
+        <code>lock</code>/atomics, and SSE/AVX/NEON vector ops), rejects secret-dependent branches
+        and memory addresses (including rare <code>2<sup>&minus;224</sup></code> carry paths),
+        forbids unwiped <code>%rsp</code>/<code>sp</code> stack spills at <code>ret</code>, requires
+        surviving heap zero-stores defeating Clang <code>-O3</code> DSE before <code>free</code>,
+        and catches missing <code>-DNDEBUG</code> assertion inflation. Requires <strong>zero per-app
+        Valgrind or <code>dudect</code></strong>.</td>
+    </tr>
+    <tr>
+      <td><strong>Tier 2 &mdash; Release Equivalence</strong></td>
+      <td>Opt-in / Release tags</td>
+      <td>Machine-checked Lean kernel equivalence proofs (<code>LiftedBinary = LeanSpec</code>) over
+        critical cryptographic kernels (as demonstrated on <code>Fe.add</code>, <code>Fe.sub</code>,
+        and 17-cut <code>-O3</code> <code>Fe.mul</code> in <code>LeanAsm</code>) before cutting
+        production mobile releases or attested enclave images.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>What Hardens <code>lean-bincheck</code> Itself (3-Oracle Meta-Verification Suite)</h3>
+<p>Dynamic binary and silicon tests live <strong>solely inside <code>lean-bincheck</code>'s own
+CI</strong> as independent meta-oracles guarding the lifter, taint analyzer, and DOIT/DIT allowlist:</p>
+<ol>
+  <li><strong><code>Valgrind</code> (<code>ctgrind</code>) Mutation Corpus:</strong> Runs
+    <code>lean-bincheck</code> and Valgrind side-by-side across clean and intentionally mutated
+    Lean/C crypto kernels; any case where <code>lean-bincheck = CLEAN</code> &and;
+    <code>Valgrind = LEAK</code> fails <code>lean-bincheck</code>'s CI as a lifter soundness bug.</li>
+  <li><strong>Per-CPU-Stepping <code>dudect</code> Certification:</strong> Measures real cycle
+    timing once per target CPU stepping (e.g., Intel Xeon Emerald Rapids and Apple Silicon) to
+    certify the Intel DOIT / ARMv8.4 DIT opcode allowlist on silicon rather than repeating noisy
+    timing rigs in every app repository.</li>
+  <li><strong>Runtime Stack &amp; Heap Sentinel Canary Probe:</strong> Feeds known secret sentinel
+    words into clean and mutated binaries and inspects popped stack frames and pre-free heap chunks
+    at <code>ret</code>/<code>free</code>; any surviving sentinel byte on a
+    <code>lean-bincheck = CLEAN</code> binary fails CI immediately.</li>
+</ol>
+
+<div class="callout">
+  <p><strong>Explicit hardware-only residual:</strong> Even a sound lifted binary proof with a
+  DOIT/DIT-clean instruction stream cannot defend in software alone against an OS or hypervisor
+  silently clearing <code>DOITM</code> / <code>PSTATE.DIT</code> across context switches or VM
+  exits, data memory-dependent prefetchers (<strong>GoFetch / DMP</strong> on Apple Silicon), or
+  frequency-scaling power side channels (<strong>Hertzbleed</strong>). Those boundaries belong in
+  the hardware threat model and per-stepping silicon certification.</p>
+</div>
+
+<h2>3. Near-Term Next Steps</h2>
 <p>The next engineering milestones close the remaining gaps between compiler-enforced secrecy,
-mobile/enclave binaries, and the interactive developer workbench.</p>
+standalone <code>lean-bincheck</code>, mobile/enclave binaries, and the interactive developer
+workbench.</p>
 
 <table>
   <thead>
@@ -157,13 +224,25 @@ mobile/enclave binaries, and the interactive developer workbench.</p>
       <td><span class="tag next">Next</span></td>
       <td>Port complete secp256k1 point multiplication, RFC 6979 / BIP-340 nonce derivation, and
         Schnorr/ECDSA signing paths onto <code>secret-v1</code> (<code>@[secret]</code> +
-        <code>@*</code> / <code>@&amp;</code>). Exit gate: 0 SSE, 0 <code>isShared</code>, 0
-        <code>lock</code> decrements, and 0 unwiped stack spills across all curve routines.</td>
+        <code>@*</code> / <code>@&amp;</code>). Exit gate: 0 non-DOIT/DIT ops (0 SSE/NEON,
+        0 <code>div</code>, 0 <code>lock</code>), 0 <code>isShared</code>, and 0 unwiped stack
+        spills across all curve routines.</td>
+    </tr>
+    <tr>
+      <td><strong>Standalone <code>lean-bincheck</code> (2-Tier App Gate + 3-Oracle CI)</strong></td>
+      <td><span class="tag next">Next</span></td>
+      <td>Pair compiler-emitted <code>.secret.json</code> manifests (or non-allocated
+        <code>.note.lean.secret</code> ELF/Mach-O sections) with standalone
+        <code>lean-bincheck</code> across <code>LeanNative</code> (<code>verify-app</code>,
+        <code>verify-ipa</code>) and <code>silo-os</code>. Enforces Tier 1 Intel DOIT / ARMv8.4 DIT
+        allowlists, spill/DSE-wipe checks, and <code>-DNDEBUG</code> hygiene in seconds per PR
+        (with Tier 2 opt-in kernel equivalence proofs), self-tested by the 3-oracle Valgrind,
+        per-stepping <code>dudect</code>, and stack/heap sentinel suite.</td>
     </tr>
     <tr>
       <td><strong>ARM64 Mach-O Lifting + <code>PSTATE.DIT</code></strong></td>
       <td><span class="tag next">Next</span></td>
-      <td>Extend post-link secrecy auditing from x86-64 ELF to shipped iOS/macOS ARM64 Mach-O
+      <td>Extend Tier 2 kernel equivalence lifting from x86-64 ELF to shipped iOS/macOS ARM64 Mach-O
         binaries (<code>code-verification</code>), enforce <code>-DNDEBUG</code> in Xcode builds
         (eliminating the 16,697 &rarr; 32,210 instruction and 706 live assert regression), and
         verify hardware <code>PSTATE.DIT</code> (Data Independent Timing) around secret entry
@@ -186,26 +265,18 @@ mobile/enclave binaries, and the interactive developer workbench.</p>
         reproducible CI secrecy and equivalence checks.</td>
     </tr>
     <tr>
-      <td><strong>Standalone <code>LeanNative</code> Post-Link Measurement Tool (<code>.secret.json</code>)</strong></td>
-      <td><span class="tag next">Next</span></td>
-      <td>Emit a compact <code>.secret.json</code> manifest (or non-allocated
-        <code>.note.lean.secret</code> ELF/Mach-O section) from <code>lean4</code> listing each
-        <code>@[secret]</code> C symbol and parameter shape. Run ISA lifting and stack/branch/wipe
-        auditing outside <code>lean4</code> inside <code>LeanNative</code>'s post-link pipeline
-        (<code>verify-app</code>, <code>verify-ipa</code>).</td>
-    </tr>
-    <tr>
       <td><strong>Native Mac Catalyst <code>LeanNative</code> Workbench</strong></td>
       <td><span class="tag next">Next</span></td>
       <td>Ship the unified desktop workbench combining <code>leancov</code> source branch &amp;
-        mutant coverage with lifted <code>Lprog</code> taint/stack/heap scrubbing and proved
+        mutant coverage with lifted <code>Lprog</code> taint/stack/heap scrubbing, Intel DOIT /
+        ARMv8.4 DIT opcode allowlist checks, and proved
         <code>LeanNative.Spec.secret_badge_positive_iff</code> badge truthfulness. Interactive
         browser preview live now in <a href="./inspector.html"><code>inspector.html</code></a>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>3. Lean FRO Year 4 &ndash; Part 1 (Sept 2026 &ndash; Feb 2027) Alignment</h2>
+<h2>4. Lean FRO Year 4 &ndash; Part 1 (Sept 2026 &ndash; Feb 2027) Alignment</h2>
 <p>The Lean FRO's
 <a href="https://lean-lang.org/fro/roadmap/y4-1/">Year 4 &ndash; Part 1 Roadmap (September 2026
 &ndash; February 2027)</a> explicitly schedules two compiler design items for that window, with
@@ -246,13 +317,16 @@ gap all the way to silicon:</p>
     files byte-identical), unconditional <code>lean_wipe_free_ctor</code>, hoisted fresh
     allocations, per-function <code>LEAN_SECRET_FN_ATTR</code>, and a tiny <code>.secret.json</code>
     symbol manifest.</li>
-  <li><strong>Outside <code>lean4</code> (in <code>LeanNative</code> / <code>LeanAsm</code>):</strong>
-    heavy x86-64 ELF and ARM64 Mach-O ISA lifters, Clang <code>-O3</code> DSE and spill verification,
-    <code>dudect</code> silicon timing sweeps, <code>leancov</code> mutation coverage, and native
-    UI journey auditing.</li>
+  <li><strong>Outside <code>lean4</code> (in standalone <code>lean-bincheck</code>,
+    <code>LeanNative</code>, and <code>LeanAsm</code>):</strong> Tier 1 x86-64 ELF and ARM64 Mach-O
+    post-link auditing with Intel DOIT / ARMv8.4 DIT opcode allowlists, Clang <code>-O3</code> DSE
+    and <code>%rsp</code> spill checks, Tier 2 opt-in kernel equivalence proofs, <code>lean-bincheck</code>'s
+    internal 3-oracle self-test CI (<code>Valgrind</code> mutation corpus, per-CPU-stepping
+    <code>dudect</code>, and stack/heap sentinel probes), <code>leancov</code> mutation coverage,
+    and native UI journey auditing.</li>
 </ul>
 
-<h2>4. Connected Repositories &amp; References</h2>
+<h2>5. Connected Repositories &amp; References</h2>
 <ul>
   <li><a href="https://github.com/posix4e/lean4/tree/secret-v1"><code>posix4e/lean4</code> &mdash; <code>secret-v1</code> branch</a>
     (<code>@[secret]</code> layered on <code>uniqueness-v2</code>).</li>

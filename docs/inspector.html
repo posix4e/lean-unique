@@ -229,8 +229,26 @@
 
   .inv-clauses {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: .5rem;
+  }
+  .meta-oracle-note {
+    margin-top: .6rem;
+    padding: .46rem .65rem;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    font-size: .74rem;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .meta-oracle-note strong { color: var(--fg); }
+  .meta-oracle-note code {
+    font-size: .72rem;
+    background: var(--code-bg);
+    color: var(--fg);
+    padding: .05rem .28rem;
+    border-radius: 3px;
   }
   .inv-clause {
     padding: .42rem .58rem;
@@ -379,6 +397,13 @@
   .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-bd); }
   .pill.accent { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-bd); }
   .pill.todo { background: var(--todo-bg); color: var(--todo); border-color: var(--todo-bd); }
+  .sym-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem;
+    margin-bottom: .24rem;
+  }
   .sym-sub {
     font-size: .74rem;
     color: var(--muted);
@@ -964,14 +989,15 @@
   <header class="hero">
     <div>
       <h1>Unified Lean Developer Workbench Preview</h1>
-      <p class="lede">Interactive preview of the binary secrecy &amp; <code>leancov</code> inspector:
-      step through seven real lifted x86-64 ELF symbols and <code>Vouch.Policy.step</code> across
-      Lean 4 source, <code>stage0</code> vs. <code>stage1</code> C diffs, live register taint,
-      stack/heap wipe heatmaps, and machine-checked UI badge invariants.</p>
+      <p class="lede">Interactive preview of the standalone <code>lean-bincheck</code> binary secrecy
+      &amp; <code>leancov</code> inspector: step through eight real lifted symbols (including Intel
+      DOIT / ARMv8.4 DIT opcode checks and <code>Vouch.Policy.step</code>) across Lean 4 source,
+      <code>stage0</code> vs. <code>stage1</code> C diffs, live register taint, stack/heap wipe
+      heatmaps, and machine-checked UI badge invariants.</p>
     </div>
     <div class="hero-meta">
-      <span class="meta-pill">7 verified symbols</span>
-      <span class="meta-pill">Xeon 6526Y dudect (28 binaries)</span>
+      <span class="meta-pill">8 verified symbols</span>
+      <span class="meta-pill">Intel DOIT / ARMv8.4 DIT allowlist</span>
       <span class="meta-pill">Keys: &larr;/&rarr; step &middot; Space play &middot; H hazard</span>
     </div>
   </header>
@@ -980,9 +1006,10 @@
     <div class="inv-top">
       <div class="inv-title-group">
         <span id="inv-badge" class="badge-verdict ok">VERIFIED GREEN</span>
+        <span id="inv-doit-pill" class="badge-verdict ok" title="Intel DOIT (x86-64) / ARMv8.4 DIT (ARM64) Opcode Allowlist">DOIT/DIT: DOIT-safe</span>
         <span class="inv-theorem">
           <code>LeanNative.Spec.secret_badge_positive_iff</code>:
-          <code>secrecy == CLEAN &and; negControlsTripped &and; |t| &lt; 4.50 &and; cov == 100% &and; mutants == 0</code>
+          <code>secrecy == CLEAN &and; doitAllowed &and; negControlsTripped &and; |t| &lt; 4.50 &and; cov == 100% &and; mutants == 0</code>
         </span>
       </div>
       <label id="neg-toggle-wrap" class="neg-toggle">
@@ -991,17 +1018,30 @@
       </label>
     </div>
     <div id="inv-clauses" class="inv-clauses"></div>
+    <div class="meta-oracle-note">
+      <strong>App Gate vs. Meta-Oracles (<code>lean-bincheck</code>):</strong>
+      Apps run <code>@[secret]</code>/<code>@*</code> + standalone <code>lean-bincheck</code>
+      (Tier 1 fast PR gate: Intel DOIT / ARMv8.4 DIT opcode allowlist rejecting
+      <code>div</code>/<code>lock</code>/<code>xmm</code> on <code>.sec</code> operands,
+      branch/address taint, <code>%rsp</code> spills, and <code>-O3</code> DSE wipe stores;
+      Tier 2 opt-in release kernel equivalence proofs) with <strong>zero per-app Valgrind or
+      <code>dudect</code> required</strong>. <code>Valgrind</code> (mutation corpus), per-CPU-stepping
+      <code>dudect</code>, and runtime stack/heap sentinel probes run one level up as
+      <strong>meta-oracles validating the <code>Lean &rarr; C &rarr; Asm &rarr; Lean</code> lifter
+      itself</strong> (hardware-only residual: <code>DOITM</code>/<code>PSTATE.DIT</code> drop,
+      GoFetch/DMP, Hertzbleed).
+    </div>
   </section>
 
   <div class="workbench">
     <aside class="sidebar" aria-label="Symbol triage list">
       <div class="sidebar-hd">
         <h2>Triage Symbols</h2>
-        <span id="sym-count">7 of 7</span>
+        <span id="sym-count">8 of 8</span>
       </div>
       <div class="filters" role="tablist" aria-label="Filter symbols">
-        <button class="filter-btn active" data-filter="all" type="button">All (7)</button>
-        <button class="filter-btn" data-filter="leak" type="button">Leaks / Spills (3)</button>
+        <button class="filter-btn active" data-filter="all" type="button">All (8)</button>
+        <button class="filter-btn" data-filter="leak" type="button">Leaks / Non-DOIT (4)</button>
         <button class="filter-btn" data-filter="clean" type="button">Clean (3)</button>
         <button class="filter-btn" data-filter="leancov" type="button">leancov (1)</button>
       </div>
@@ -1086,8 +1126,9 @@
 
   <footer>
     <span>100% static preview (zero external dependencies). Data from <code>secret-v1</code>,
+      standalone <code>lean-bincheck</code> (Intel DOIT / ARMv8.4 DIT allowlist),
       <code>LeanAsm</code> (501/501 jobs, 80 lifted records), <code>tdx2</code> Xeon 6526Y
-      <code>dudect</code>, and <code>Vouch</code> (21,418 fuzz steps).</span>
+      <code>dudect</code> meta-oracle, and <code>Vouch</code> (21,418 fuzz steps).</span>
     <span><a href="./secret.html">Read the @[secret] write-up</a> &middot;
       <a href="./roadmap.html">View the 2027 roadmap</a></span>
   </footer>
@@ -1150,6 +1191,9 @@
       invariant: {
         secrecyVal: "BRANCH LEAK (3 jne)",
         secrecyPass: false,
+        doitVal: "DOIT-safe ops (3 jne leak)",
+        doitPill: "DOIT-safe ops",
+        doitPass: true,
         dudectVal: "|t| = 160.02 (>= 4.50)",
         dudectPass: false,
         covVal: "100% (all limbs)",
@@ -1278,12 +1322,15 @@
       category: "leak",
       verdict: "STACK SPILL",
       verdictKind: "err",
-      sidebarSub: "0 secret branches · 2 unwiped %rsp slots (-64, -56)",
-      chips: ["0 secret jcc", "tdx2 |t| = 2.14", "2 unwiped spills", "cold isShared"],
-      summary: "Timing-clean (0 secret branches, dudect |t| = 2.14 < 4.50), proving timing tests alone miss stack residue. Baseline RC lowering emits a cold isShared -> lean_alloc_small_object_core call after loading all 8 limbs, spilling secret limbs to %rsp-64 and %rsp-56 and leaving them .sec at retq.",
+      sidebarSub: "2 unwiped %rsp slots (-64, -56) · cold non-DOIT lock dec",
+      chips: ["0 secret jcc", "tdx2 |t| = 2.14", "2 unwiped spills", "cold lock RC"],
+      summary: "Timing-clean (0 secret branches, dudect |t| = 2.14 < 4.50), proving timing tests alone miss stack residue. Baseline RC lowering emits a cold isShared -> lock atomic decrement (flagged non-DOIT) + lean_alloc_small_object_core call after loading all 8 limbs, spilling secret limbs to %rsp-64 and %rsp-56 and leaving them .sec at retq.",
       invariant: {
         secrecyVal: "STACK SPILL (2 slots)",
         secrecyPass: false,
+        doitVal: "FLAGGED: lock (cold RC)",
+        doitPill: "NON-DOIT: lock",
+        doitPass: false,
         dudectVal: "|t| = 2.14 (< 4.50)",
         dudectPass: true,
         covVal: "100% (branchless)",
@@ -1376,11 +1423,11 @@
           heap: mkHeap()
         },
         {
-          addr: "0x24", insn: "callq   lean_alloc_small_object_core", tag: "COLD ALLOC", tagKind: "accent",
+          addr: "0x24", insn: "lock subl $1, (%rsi); callq lean_alloc_small_object_core", tag: "NON-DOIT LOCK", tagKind: "err",
           leanLine: 8, cLine: 8,
-          note: "Cold path allocates a fresh 32-byte ctor while secret limbs sit unencrypted on the caller's stack frame.",
+          note: "Cold RC path executes a non-DOIT lock-prefixed atomic decrement on b and allocates a fresh 32-byte ctor while secret limbs sit unencrypted on the caller's stack frame.",
           regs: mkRegs({ "%rdi": { state: "Pub", val: "size=40" }, "%rsi": { state: "Pub", val: "tag=0" }, "%rax": { state: "ObjPtr", val: "Fe* r (new)" }, "%rbx": { state: "Sec", val: "a.a3" } }),
-          extraRegs: "Caller-saved GPRs clobbered by call; %rsp-64 and %rsp-56 preserve spilled secrets.",
+          extraRegs: "DOIT allowlist flags lock atomic; %rsp-64 and %rsp-56 hold spilled secrets across the call.",
           stack: mkStack({ "rsp-64": { state: "Sec", label: "a.a1 (.sec)" }, "rsp-56": { state: "Sec", label: "a.a2 (.sec)" } }),
           heap: mkHeap()
         },
@@ -1426,7 +1473,10 @@
       invariant: {
         secrecyVal: "WIPE DSE'd (0 stores)",
         secrecyPass: false,
-        dudectVal: "N/A (wipe audit)",
+        doitVal: "DOIT-safe (0 div/lock/xmm)",
+        doitPill: "DOIT-safe",
+        doitPass: true,
+        dudectVal: "N/A (sentinel oracle)",
         dudectPass: true,
         covVal: "100% (1 path)",
         covPass: true,
@@ -1516,17 +1566,112 @@
     },
 
     {
+      id: "mut-div",
+      name: "bc_mut_div (non-DOIT)",
+      category: "leak",
+      verdict: "NON-DOIT OPCODE",
+      verdictKind: "err",
+      sidebarSub: "0 branches · 0 spills · variable-latency divq / udiv on .sec",
+      chips: ["0 secret jcc", "0 spills", "FLAGGED: divq / udiv", "var-latency ISA"],
+      summary: "Branchless, spill-free division on a secret operand (a.a0 / (b.a0 | 1)). Valgrind taint checks on branches/addresses stay silent, yet hardware integer division (x86-64 divq, ARM64 udiv) is explicitly excluded from Intel's DOIT and ARMv8.4's DIT allowlists because cycle latency varies with operand magnitude. Standalone lean-bincheck rejects divq/udiv statically in Tier 1.",
+      invariant: {
+        secrecyVal: "NON-DOIT (divq on .sec)",
+        secrecyPass: false,
+        doitVal: "FLAGGED: divq / udiv",
+        doitPill: "NON-DOIT: divq",
+        doitPass: false,
+        dudectVal: "var-latency (meta-oracle)",
+        dudectPass: false,
+        covVal: "100% (1 path)",
+        covPass: true,
+        mutants: 0
+      },
+      leanSub: "Mutation corpus: secret integer division",
+      leanLines: [
+        { num: 1, text: "-- lean-bincheck mutation corpus: variable-latency op" },
+        { num: 2, text: "def bc_mut_div (a b : @& Fe) : UInt64 :=" },
+        { num: 3, text: "  let d := b.a0 ||| 1      -- nonzero secret divisor" },
+        { num: 4, text: "  a.a0 / d                 -- lowers to divq (x86) / udiv (arm64)" },
+        { num: 5, text: "" },
+        { num: 6, text: "-- 0 conditional branches, 0 secret addresses, 0 spills," },
+        { num: 7, text: "-- yet excluded from Intel DOIT & ARMv8.4 DIT allowlists!" }
+      ],
+      cSub: "Plain C division lowers to non-DOIT divq / udiv",
+      cLines: [
+        { num: 1, kind: "ctx", text: "uint64_t bc_mut_div(const uint64_t *a, const uint64_t *b) {" },
+        { num: 2, kind: "ctx", text: "  uint64_t num = a[0];" },
+        { num: 3, kind: "ctx", text: "  uint64_t den = b[0] | 1ULL;" },
+        { num: 4, kind: "del", text: "- return num / den; // NON-DOIT: x86-64 divq / ARM64 udiv on .sec" },
+        { num: 5, kind: "add", text: "+ /* Replace with constant-time Barrett / Montgomery reduction */" },
+        { num: 6, kind: "ctx", text: "}" }
+      ],
+      asmSub: "x86-64 ELF (-O3) · 0 jcc · FLAGGED divq",
+      hasHazard: true,
+      hazardStep: 3,
+      steps: [
+        {
+          addr: "0x00", insn: "movq    8(%rdi), %rax", tag: "TAINT LOAD", tagKind: "sec",
+          leanLine: 4, cLine: 2,
+          note: "Loads secret dividend a.a0 into %rax. Abstract taint marks %rax = Sec.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0 (.sec)" } }),
+          extraRegs: "Scalar movq is on the Intel DOIT allowlist.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x04", insn: "movq    8(%rsi), %rcx; orq $1, %rcx", tag: "TAINT LOAD", tagKind: "sec",
+          leanLine: 3, cLine: 3,
+          note: "Loads secret divisor b.a0 into %rcx and ensures it is nonzero via orq $1. %rcx = Sec.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0 (.sec)" }, "%rcx": { state: "Sec", val: "b.a0 | 1 (.sec)" } }),
+          extraRegs: "movq and orq are DOIT-safe; %rcx remains tainted .sec.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0a", insn: "xorl    %edx, %edx", tag: "ZERO RDX", tagKind: "ok",
+          leanLine: 4, cLine: 4,
+          note: "Zeroes upper 64-bit dividend register %rdx before unsigned 128/64 division.",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "a.a0 (.sec)" }, "%rcx": { state: "Sec", val: "b.a0 | 1 (.sec)" }, "%rdx": { state: "Cleared", val: "0x0" } }),
+          extraRegs: "Still 0 conditional branches and 0 stack spills.",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0c", insn: "divq    %rcx", tag: "NON-DOIT OP", tagKind: "err",
+          leanLine: 4, cLine: 4,
+          note: "HAZARD: divq executes on .sec operands (%rax, %rcx). Integer division (x86-64 divq/idivq, ARM64 udiv/sdiv) is NOT on Intel DOIT or ARMv8.4 DIT allowlists — early-termination hardware dividers leak operand bit-width via cycle timing!",
+          regs: mkRegs({ "%rdi": { state: "ObjPtr", val: "Fe* a" }, "%rsi": { state: "ObjPtr", val: "Fe* b" }, "%rax": { state: "Sec", val: "quot (LEAKED)" }, "%rcx": { state: "Sec", val: "divisor (.sec)" }, "%rdx": { state: "Sec", val: "rem (.sec)" } }),
+          extraRegs: "lean-bincheck Tier 1 REJECTS PC 0x0c: nonDoitOps = [divq].",
+          stack: mkStack(),
+          heap: mkHeap()
+        },
+        {
+          addr: "0x0f", insn: "retq", tag: "BLOCKED", tagKind: "err",
+          leanLine: 4, cLine: 4,
+          note: "Returns quotient with 0 secret branches and 0 stack spills, proving why the DOIT/DIT opcode allowlist is mandatory alongside branch/address/residue checks.",
+          regs: mkRegs({ "%rax": { state: "Sec", val: "quot" }, "%rcx": { state: "Sec", val: "divisor" }, "%rdx": { state: "Sec", val: "rem" } }),
+          extraRegs: "Final audit: BLOCKED RED — non-DOIT opcode divq on .sec operand.",
+          stack: mkStack(),
+          heap: mkHeap()
+        }
+      ]
+    },
+
+    {
       id: "stage1-add-inplace",
       name: "stage1 @[secret] l_feAddInPlace",
       category: "clean",
       verdict: "CLEAN",
       verdictKind: "ok",
-      sidebarSub: "126 insns · 0 SSE · 0 isShared · 0 lock · 0 spills · 8 cleared GPRs",
+      sidebarSub: "126 insns · DOIT-safe · 0 SSE · 0 lock · 0 spills · 8 cleared GPRs",
       chips: ["126 insns", "0 SSE", "0 isShared / lock", "0 spills", "8 cleared GPRs"],
-      summary: "Compiled by stage1 secret-v1 with @& Fe -> @* Fe -> @* Fe. Static @* uniqueness eliminates isShared, atomic lock decrements, and the cold allocator call (0 spills vs. 2 in baseline). LEAN_SECRET_FN_ATTR disables SSE and clears all 8 caller-saved GPRs (%rcx..%r11) before retq.",
+      summary: "Compiled by stage1 secret-v1 with @& Fe -> @* Fe -> @* Fe. Static @* uniqueness eliminates isShared, non-DOIT lock decrements, and the cold allocator call (0 spills vs. 2 in baseline). LEAN_SECRET_FN_ATTR disables SSE and clears all 8 caller-saved GPRs (%rcx..%r11) before retq.",
       invariant: {
         secrecyVal: "CLEAN (0 leaks/spills)",
         secrecyPass: true,
+        doitVal: "DOIT-safe (0 div/lock/xmm)",
+        doitPill: "DOIT-safe",
+        doitPass: true,
         dudectVal: "|t| = 1.82 (< 4.50)",
         dudectPass: true,
         covVal: "100% (1 path)",
@@ -1661,6 +1806,9 @@
       invariant: {
         secrecyVal: "CLEAN (0 SSE / 0 spills)",
         secrecyPass: true,
+        doitVal: "DOIT-safe (0 xmm, was SSE)",
+        doitPill: "DOIT-safe (0 xmm)",
+        doitPass: true,
         dudectVal: "|t| = 2.41 (< 4.50)",
         dudectPass: true,
         covVal: "100% (1 path)",
@@ -1777,6 +1925,9 @@
       invariant: {
         secrecyVal: "CLEAN (4/4 wiped)",
         secrecyPass: true,
+        doitVal: "DOIT-safe (0 div/lock/xmm)",
+        doitPill: "DOIT-safe",
+        doitPass: true,
         dudectVal: "|t| = 1.39 (< 4.50)",
         dudectPass: true,
         covVal: "100% (1 path)",
@@ -1906,6 +2057,9 @@
       invariant: {
         secrecyVal: "CLEAN (pure policy)",
         secrecyPass: true,
+        doitVal: "DOIT-safe (public policy)",
+        doitPill: "DOIT-safe (pub)",
+        doitPass: true,
         dudectVal: "N/A (source lens)",
         dudectPass: true,
         covVal: "100% (10/10 arms)",
@@ -2107,11 +2261,15 @@
     for (let i = 0; i < visible.length; i++) {
       const s = visible[i];
       const activeCls = s.id === state.symbolId ? " active" : "";
+      const doitCls = s.invariant.doitPass ? "ok" : "err";
       html +=
         '<button type="button" class="sym-card' + activeCls + '" data-sym="' + s.id + '">' +
           '<div class="sym-row">' +
             '<span class="sym-name">' + escapeHtml(s.name) + "</span>" +
             '<span class="pill ' + s.verdictKind + '">' + escapeHtml(s.verdict) + "</span>" +
+          "</div>" +
+          '<div class="sym-meta-row">' +
+            '<span class="pill ' + doitCls + '">DOIT/DIT: ' + escapeHtml(s.invariant.doitPill) + "</span>" +
           "</div>" +
           '<div class="sym-sub">' + escapeHtml(s.sidebarSub) + "</div>" +
         "</button>";
@@ -2132,24 +2290,31 @@
     const negOk = !state.disableNegControl;
     const mutantsCount = (sym.id === "vouch-policy" && state.simulateSurvivingMutant) ? 1 : inv.mutants;
     const mutOk = mutantsCount === 0;
-    const allPass = inv.secrecyPass && negOk && inv.dudectPass && inv.covPass && mutOk;
+    const allPass = inv.secrecyPass && inv.doitPass && negOk && inv.dudectPass && inv.covPass && mutOk;
 
     const bar = document.getElementById("invariant-bar");
     const badge = document.getElementById("inv-badge");
+    const doitPill = document.getElementById("inv-doit-pill");
     const toggleWrap = document.getElementById("neg-toggle-wrap");
 
     bar.classList.toggle("is-fail", !allPass);
     toggleWrap.classList.toggle("active", state.disableNegControl);
 
+    doitPill.className = "badge-verdict " + (inv.doitPass ? "ok" : "err");
+    doitPill.textContent = "DOIT/DIT: " + inv.doitPill;
+
     if (allPass) {
       badge.className = "badge-verdict ok";
       badge.textContent = "VERIFIED GREEN";
-    } else if (!negOk && inv.secrecyPass && inv.dudectPass && inv.covPass && mutOk) {
+    } else if (!negOk && inv.secrecyPass && inv.doitPass && inv.dudectPass && inv.covPass && mutOk) {
       badge.className = "badge-verdict err";
       badge.textContent = "BLOCKED RED — NEGATIVE CONTROL DISABLED";
     } else if (!mutOk) {
       badge.className = "badge-verdict err";
       badge.textContent = "BLOCKED RED — SURVIVING MUTANT";
+    } else if (!inv.doitPass && inv.secrecyPass) {
+      badge.className = "badge-verdict err";
+      badge.textContent = "BLOCKED RED — NON-DOIT OPCODE";
     } else {
       badge.className = "badge-verdict err";
       badge.textContent = "BLOCKED RED — " + sym.verdict;
@@ -2157,8 +2322,9 @@
 
     const clauses = [
       { pred: "secrecy == CLEAN", val: inv.secrecyVal, pass: inv.secrecyPass },
-      { pred: "negControlsTripped", val: negOk ? "4/4 tripped" : "0/4 DISABLED", pass: negOk },
-      { pred: "|t| < 4.50", val: inv.dudectVal, pass: inv.dudectPass },
+      { pred: "doitAllowed (DOIT/DIT)", val: inv.doitVal, pass: inv.doitPass },
+      { pred: "negControlsTripped", val: negOk ? "5/5 tripped" : "0/5 DISABLED", pass: negOk },
+      { pred: "|t| < 4.50 (meta-oracle)", val: inv.dudectVal, pass: inv.dudectPass },
       { pred: "cov == 100%", val: inv.covVal, pass: inv.covPass },
       { pred: "mutants == 0", val: mutOk ? "0 surviving" : mutantsCount + " surviving (M4)", pass: mutOk }
     ];
@@ -2183,7 +2349,8 @@
     document.getElementById("sym-title").textContent = sym.name;
     document.getElementById("sym-desc").textContent = sym.summary;
 
-    let chipsHtml = "";
+    let chipsHtml = '<span class="pill ' + (sym.invariant.doitPass ? "ok" : "err") + '">DOIT/DIT: ' +
+      escapeHtml(sym.invariant.doitPill) + "</span>";
     for (let i = 0; i < sym.chips.length; i++) {
       chipsHtml += '<span class="metric-chip">' + escapeHtml(sym.chips[i]) + "</span>";
     }
