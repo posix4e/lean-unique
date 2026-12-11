@@ -313,8 +313,9 @@ removed by the compiler and two `CT.barrier64` on one value were merged (#2). Al
 pull request posix4e/lean4#2, merged 2026-12-11. Still open after it: four gaps in the
 `@[secret]` checker (results of `@[secret]` calls used outside `@[secret]` code, taint through
 callees it does not know, type-directed taint of fields, closures), a projection out of a unique
-secret still emits a reference-count increment, the uniqueness check has no soundness proof, a false
-`claim%` is not caught, and the fork has no CI (#3). In-place `reset`/`reuse`
+secret still emits a reference-count increment, the uniqueness check has no soundness proof,
+and the fork has no CI (#3). Since posix4e/lean4#4 (merged 2026-12-11) a verifier runs after reference counting, and a
+false `claim%` is a compile error where the compiler can see it and stops the program where it cannot. In-place `reset`/`reuse`
 elides `isShared` and its cold allocation path, and
 `LEAN_SECRET_FN_ATTR` sets per-function `no-sse,no-mmx` / `+nofp+nosimd` and
 `zero_call_used_regs("used")`. Full examples and x86-64 `-O3` assembly measurements are on the
