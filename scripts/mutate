@@ -35,6 +35,8 @@
 #                   expected error in Claims.lean goes missing)
 #   hand-back ignored -> an update that can return its array untouched (out of range) is taken to
 #                   return a unique one always (an expected error in Prims.lean goes missing)
+#   unsettled summaries published -> a batch whose fixed point ran out of rounds is reported and
+#                   stored as if it had settled (the expected error in Rounds.lean goes missing)
 #   everything stripped -> `unique.strip` removes the markers of a function the checker rejected
 #                   (an expected `shared RC` in Strip.lean goes missing)
 #   first call will do -> an error is placed on the first call of the function, whichever variable
@@ -107,6 +109,7 @@ mutate "hand-back ignored" "deps := if handsBack then a.deps else #[]" "deps := 
 mutate "joins all alike" "let key := s!\"{j.name}:{st.canon roots}\"" "let key := s!\"{j.name}\""
 mutate "constants never functions" "let closure? := (← constClosure? f).map fun (fn, held) => (fn, Array.replicate held none)" "let closure? : Option (Name × Array (Option Nat)) := none"
 mutate "claims cost nothing" "let st ← consume st y \"a claim\"" "let st := st.dropRef y"
+mutate "unsettled summaries published" "  unless converged do" "  unless true do"
 mutate "everything stripped" "if proved.contains d.name then return { d with value" "if true then return { d with value"
 mutate "any value fills a field" "else if tracked && st.exclusive a then" "else if tracked then"
 mutate "promises unconditional" "let kept (ds : Array Dep) : Option (Array Dep) := if ds.all args.holds then some (rests ds) else none" "let kept (ds : Array Dep) : Option (Array Dep) := some (rests ds)"

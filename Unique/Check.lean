@@ -1583,7 +1583,8 @@ def checkBatch (decls : Array (Decl .impure)) : CompilerM (Array Name) := do
   -- Functions too large to follow. Once given up on, a function is not tried again.
   let mut tooBig : Array Name := #[]
   -- Each round can only add requirements, escapes, or weaken a result, so this terminates.
-  for _ in [0:64] do
+  let mut converged := false
+  for _ in [0:unique.rounds.get (← getOptions)] do
     let mut changed := false
     accs := #[]
     for d in decls do
@@ -1595,7 +1596,20 @@ def checkBatch (decls : Array (Decl .impure)) : CompilerM (Array Name) := do
       if locals.find? d.name != some s then
         locals := locals.insert d.name s
         changed := true
-    unless changed do break
+    unless changed do
+      converged := true
+      break
+  -- Summaries that were still changing when the rounds ran out are not a fixed point. Nothing in
+  -- the batch is proved from them: every function is recorded as unknown and keeps its markers.
+  unless converged do
+    let mut reported := false
+    for d in decls do
+      saveSummary d.name (unknownSummary d)
+      -- One error for the batch: its functions stand or fall together.
+      if !reported && (← contractAtStake d locals) then
+        reported := true
+        report d.name { msg := "the uniqueness checker did not settle on this function within its rounds (`unique.rounds`), and a `@*` contract depends on it, so nothing here is proved; split it up, raise the limit, or leave it unchecked with `set_option unique.check false in`" }
+    return #[]
   for d in decls, acc in accs do
     let constClosure ← if d.params.isEmpty then
         (constClosure? d.name).run { batch := decls, locals } |>.run' {}

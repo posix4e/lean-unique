@@ -173,6 +173,15 @@ register_option unique.locate : Bool := {
   descr := "report uniqueness errors at the offending expression"
 }
 
+/--
+`unique.rounds`: how many rounds the checker's fixed point may take over one batch of functions.
+A batch that is still changing when they run out is not checked: nothing in it counts as proved.
+-/
+register_option unique.rounds : Nat := {
+  defValue := 64
+  descr := "rounds the uniqueness checker's fixed point may take over one batch"
+}
+
 /-- `unique.strip`: remove a contract's run-time marker from a function the checker accepted. -/
 register_option unique.strip : Bool := {
   defValue := false
