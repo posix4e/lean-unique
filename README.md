@@ -26,8 +26,8 @@ It judges typed code before reference counting is inserted, infers nothing acros
 and has no rule that tells array slots apart. This repository is the first prototype; its test
 suite and random-program generators are what the second version is tested against. A follow-up
 branch, `secret-v1`, layers `@[secret]` on top of `@*` for constant-time and wiped
-cryptographic types, with four defects as published (#1, #2, #7, #9), all fixed in draft pull request
-[posix4e/lean4#2](https://github.com/posix4e/lean4/pull/2), which is not merged, and the rest of the known gaps tracked in #1 and #3
+cryptographic types, with five defects found by 2026-12-11 (#1, #2, #7, #9), all fixed in pull request
+[posix4e/lean4#2](https://github.com/posix4e/lean4/pull/2), merged 2026-12-11, and the rest of the known gaps tracked in #1 and #3
 ([docs/secret.html](docs/secret.html)), paired with a hand-written mock-up of a planned
 binary-secrecy and `leancov` workbench ([docs/inspector.html](docs/inspector.html)) and
 the cross-project 2027 roadmap ([docs/roadmap.html](docs/roadmap.html)).

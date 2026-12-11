@@ -439,15 +439,16 @@ as two built-in passes. What that showed:
 
 - 2026-12-02: the whole suite passes unchanged on 4.37.0-rc1. Written against 4.36.0.
 
-**Open defects on `secret-v1` and in the first prototype:**
+**Defects found on `secret-v1` and in the first prototype, now fixed:**
 
-- On `secret-v1` as published: the `@[secret]` checker did not compare a `@pub` result with the
-  body (#1); the uniqueness check accepted a program that shares a `@*` value (#7); a field of a
+- On `secret-v1` until 2026-12-11: the `@[secret]` checker did not compare a `@pub` result with the
+  body (#1); the uniqueness check accepted a program that shares a `@*` value (#7); a `@*` parameter named
+  `result` was read as the function's result, so sharing the value passed to it was accepted (#7); a field of a
   secret nested in another secret was read with a double free (#9); an unused `SecretBuffer.wipe`
-  was removed and two `CT.barrier64` on one value were merged (#2). All are fixed in draft pull
-  request posix4e/lean4#2, which is not merged.
+  was removed and two `CT.barrier64` on one value were merged (#2). All are fixed in pull
+  request posix4e/lean4#2, merged 2026-12-11.
 - In this package, summaries were published from a fixed point that had not settled (#8); fixed in
-  draft pull request #10, not merged.
+  pull request #10, merged 2026-12-11.
 
 ## Not done yet
 
