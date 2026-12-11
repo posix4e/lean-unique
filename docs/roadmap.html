@@ -103,7 +103,7 @@ several have open soundness issues.</p>
       <td><strong><code>uniqueness-v2</code> &amp; <code>secret-v1</code></strong><br>
         <a href="https://github.com/posix4e/lean4/tree/secret-v1">posix4e/lean4</a></td>
       <td><span class="tag next">Built</span></td>
-      <td>The uniqueness checker is meant to reject sharing a <code>@[secret]</code> value (as published it accepted a program that shares a <code>@*</code> value); in the cases
+      <td>The uniqueness checker is meant to reject sharing a <code>@[secret]</code> value (until 2026-12-11 it accepted a program that shares a <code>@*</code> value); in the cases
         tested, drops of a whole owned secret emit <code>lean_wipe_free_ctor</code>, in-place
         updates elide <code>isShared</code> and the cold allocation path, and
         <code>LEAN_SECRET_FN_ATTR</code> is attached (<a href="./secret.html">details</a>).
@@ -111,13 +111,13 @@ several have open soundness issues.</p>
         measurements, not re-measured: 8,655 / 8,655 stage-1 targets built and 1,371 / 1,371
         unannotated standard-library C modules matched stage 0 byte for byte. 5,138 of 5,140
         tests pass locally.</td>
-      <td>Four defects as published, all fixed in draft pull request <a href="https://github.com/posix4e/lean4/pull/2">posix4e/lean4#2</a>, which is not merged:
+      <td>Five defects until 2026-12-11, all fixed in pull request <a href="https://github.com/posix4e/lean4/pull/2">posix4e/lean4#2</a>, merged 2026-12-11:
         <code>@pub</code> on a result was not checked, and a function that is not
         <code>@[secret]</code> could branch on a field of a secret
         (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a>; four gaps remain after the pull request); the uniqueness check accepted a program that shares a <code>@*</code> value
-        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/7">#7</a>); reading a field of a secret nested in another secret produced a double free
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/7">#7</a>); a <code>@*</code> parameter named <code>result</code> was read as the function's result, so sharing the value passed to it was accepted (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/7">#7</a>); reading a field of a secret nested in another secret produced a double free
         (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/9">#9</a>); an unused <code>SecretBuffer.wipe</code> was removed by the compiler and two <code>CT.barrier64</code> on one value were merged
-        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>). Still open after it: projecting a field out of a unique secret still emits <code>lean_inc_ref</code>; the uniqueness check has no soundness proof; three label-collision cases are untested. The design note describes things the code does not have, and
+        (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>). Still open after it: projecting a field out of a unique secret still emits <code>lean_inc_ref</code>; the uniqueness check has no soundness proof; a false <code>claim%</code> is not caught. Draft pull request <a href="https://github.com/posix4e/lean4/pull/4">posix4e/lean4#4</a> (not merged) carries an ownership tag (<code>shared</code>, <code>borrowed</code>, <code>unique</code>) from the uniqueness check through reference counting and adds a verifier with eight rules after reference counting; it was reviewed once, with one open finding (a false <code>claim%</code> writes into a shared value). The design note describes things the code does not have, and
         the fork has no CI (lean-unique <a href="https://github.com/posix4e/lean-unique/issues/3">#3</a>).</td>
     </tr>
     <tr>
@@ -356,7 +356,7 @@ implementation slated to begin in early 2027:</p>
   a <strong>capability</strong>: where the checker establishes sole ownership,
   <code>lean_wipe_free_ctor</code> can be emitted with no refcount check and no cold
   allocator spills (in the cases tested it is; the known defects are lean-unique <a href="https://github.com/posix4e/lean-unique/issues/1">#1</a>, <a href="https://github.com/posix4e/lean-unique/issues/2">#2</a>,
-  <a href="https://github.com/posix4e/lean-unique/issues/7">#7</a> and <a href="https://github.com/posix4e/lean-unique/issues/9">#9</a>, fixed in draft pull request posix4e/lean4#2, which is not merged). Pairing uniqueness with Lean's planned <strong>stack-allocated objects</strong>
+  <a href="https://github.com/posix4e/lean-unique/issues/7">#7</a> and <a href="https://github.com/posix4e/lean-unique/issues/9">#9</a>, fixed in posix4e/lean4#2, merged 2026-12-11). Pairing uniqueness with Lean's planned <strong>stack-allocated objects</strong>
   goes one step further: secret constructors live strictly in a bounded frame that can be scrubbed
   in one deterministic epilogue sweep, with zero heap lifetime and zero atomic <code>lock</code>
   traffic.</p>

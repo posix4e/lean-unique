@@ -210,10 +210,10 @@ keeps one growing buffer per connection. With this compiler:
   its model cannot express (arrays of structures, a state monad, a type with a `@*` field of its
   own type), and none of them prints the marker when run. It found one real hole, described in
   section 2.
-- **`secret-v1` defects.** The four defects above (lean-unique #1, #2, #7, #9) were found on the
-  published branch and are fixed only in draft pull request posix4e/lean4#2, which is not merged.
+- **`secret-v1` defects.** The five defects above (lean-unique #1, #2, #7, #9) were found on the
+  published branch and were fixed in pull request posix4e/lean4#2, merged 2026-12-11.
   In the first prototype, summaries were published from a fixed point that had not settled
-  (lean-unique #8); fixed in draft pull request lean-unique #10, not merged.
+  (lean-unique #8); fixed in pull request lean-unique #10, merged 2026-12-11.
 - **13 of 10,000 generated programs** are accepted with nothing inlined and rejected with
   `@[inline]` on every helper. All 13 were read and are one pattern: an element is named, the
   array is updated in place, and a field of the element is read afterwards. Without inlining the
@@ -301,19 +301,20 @@ structure Fe where
 -- or `@&` (non-escaping borrow); shared reference-counted `@[secret]` values are forbidden
 ```
 
-The uniqueness checker is meant to reject sharing a secret; as published it accepted a program
+The uniqueness checker is meant to reject sharing a secret; until 2026-12-11 it accepted a program
 that shares a `@*` value (lean-unique #7). In the cases tested, drops of a whole owned
 secret emit `lean_wipe_free_ctor` (`memzero_explicit` + `lean_free_small_object` with zero
-refcount checks). As published the branch has four known defects: the `@[secret]` checker did not
+refcount checks). Until 2026-12-11 the branch had five known defects: the `@[secret]` checker did not
 compare a `@pub` result with the body or check functions without `@[secret]` (lean-unique #1);
-the uniqueness check skipped a marker whose name it could not read (#7); reading a field of a
+the uniqueness check skipped a marker whose name it could not read (#7); a `@*` parameter named
+`result` was read as the function's result, so sharing the value passed to it was accepted (#7); reading a field of a
 secret nested in another secret was a double free (#9); and an unused `SecretBuffer.wipe` was
-removed by the compiler and two `CT.barrier64` on one value were merged (#2). All four are fixed in
-draft pull request posix4e/lean4#2, which is not merged. Still open after it: four gaps in the
+removed by the compiler and two `CT.barrier64` on one value were merged (#2). All five were fixed in
+pull request posix4e/lean4#2, merged 2026-12-11. Still open after it: four gaps in the
 `@[secret]` checker (results of `@[secret]` calls used outside `@[secret]` code, taint through
 callees it does not know, type-directed taint of fields, closures), a projection out of a unique
-secret still emits a reference-count increment, the uniqueness check has no soundness proof, three
-label-collision cases are untested, and the fork has no CI (#3). In-place `reset`/`reuse`
+secret still emits a reference-count increment, the uniqueness check has no soundness proof, a false
+`claim%` is not caught, and the fork has no CI (#3). In-place `reset`/`reuse`
 elides `isShared` and its cold allocation path, and
 `LEAN_SECRET_FN_ATTR` sets per-function `no-sse,no-mmx` / `+nofp+nosimd` and
 `zero_call_used_regs("used")`. Full examples and x86-64 `-O3` assembly measurements are on the
